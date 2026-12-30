@@ -1,0 +1,29 @@
+# Python virtual environments and caches
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+
+# SQLite runtime databases and backend data directory
+*.db
+*.db-wal
+*.db-shm
+backend/data/
+
+# PlatformIO build artifacts
+firmware/.pio/
+.pio/
+
+# Local environment files and device secrets
+.env
+.env.*
+firmware/include/config.local.h
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

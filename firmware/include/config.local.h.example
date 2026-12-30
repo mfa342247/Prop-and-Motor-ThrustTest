@@ -1,0 +1,19 @@
+#pragma once
+
+// Copy this file to config.local.h and customize for your test bench.
+// config.local.h is automatically included by config.h when present.
+
+// #define DEVICE_ID "esp8266-thrust-01"
+
+// #define WIFI_SSID "your-wifi-ssid"
+// #define WIFI_PASSWORD "your-wifi-password"
+
+// #define BACKEND_HOST "192.168.1.50"
+// #define BACKEND_PORT 8000
+
+// Optional pin overrides (avoid GPIO0, GPIO2, GPIO15):
+// #define HX711_DOUT_PIN 14
+// #define HX711_SCK_PIN 12
+
+// Optional smoothing (0.0 < alpha < 1.0 enables EMA after Median3):
+// #define EMA_ALPHA 0.35f
