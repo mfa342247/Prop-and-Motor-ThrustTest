@@ -1,0 +1,99 @@
+name: Release Desktop Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installers:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform_flag: '--win nsis'
+          - os: macos-latest
+            platform_flag: '--mac dmg zip'
+          - os: ubuntu-latest
+            platform_flag: '--linux AppImage deb'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install backend dependencies, test, and compile standalone binary
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements-build.txt
+          pytest backend/tests -v
+          python backend/build_backend.py
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install frontend dependencies, test, and package installer
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          cd frontend
+          npm ci
+          npm test
+          npm run build
+          npx electron-builder ${{ matrix.platform_flag }} --publish never
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            frontend/release/*.exe
+            frontend/release/*.dmg
+            frontend/release/*.zip
+            frontend/release/*.AppImage
+            frontend/release/*.deb
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-installers
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          body: |
+            ## Thrust Bench Desktop Installers
+
+            Download the setup file for your operating system below (no Python or Node installation required):
+
+            - **Windows (`Thrust-Bench-Setup-*.exe`)**: Run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
+            - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**.
+            - **Linux (`Thrust-Bench-*.AppImage` / `.deb`)**: Run the portable AppImage (`chmod +x Thrust-Bench-*.AppImage && ./Thrust-Bench-*.AppImage`) or install the `.deb` package (`sudo apt install ./Thrust-Bench-*.deb`).

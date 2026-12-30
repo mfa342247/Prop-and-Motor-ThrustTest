@@ -37,8 +37,12 @@ def test_gravity_constants_and_conversions() -> None:
     assert (g2, n2, kgf2) == (g, n, kgf)
 
     assert math.isclose(convert_thrust_unit(500.0, "g"), 500.0)
+    assert math.isclose(convert_thrust_unit(500.0, "gf"), 500.0)
     assert math.isclose(convert_thrust_unit(500.0, "n"), 500.0 * 0.00980665)
     assert math.isclose(convert_thrust_unit(500.0, "kgf"), 0.5)
+    assert math.isclose(convert_thrust_unit(453.59237, "lbf"), 1.0, rel_tol=1e-12)
+    assert math.isclose(convert_thrust_unit(453.59237, "ozf"), 16.0, rel_tol=1e-12)
+    assert math.isclose(convert_thrust_unit(100.0, "mn"), 100.0 * 9.80665, rel_tol=1e-12)
 
 
 def test_calibration_guards() -> None:
@@ -53,7 +57,7 @@ def test_calibration_guards() -> None:
     with pytest.raises(ValueError, match="mean_raw"):
         compute_scale_factor(500, 500, 100.0)
     with pytest.raises(ValueError, match="Unsupported thrust unit"):
-        convert_thrust_unit(10.0, "lbf")
+        convert_thrust_unit(10.0, "tonf")
 
     sf = compute_scale_factor(mean_raw=1049110, offset=838860, known_weight_g=500.0)
     assert math.isclose(sf, 420.5, rel_tol=1e-12)

@@ -1,6 +1,14 @@
 # Prop and Motor Thrust Test Stand
 
-Hardware, firmware, and backend system for measuring propeller and brushless motor thrust using a load cell, HX711 24-bit ADC, and ESP8266 (NodeMCU v2 / Wemos D1 Mini), paired with a FastAPI backend for live streaming, calibration management, SQLite run recording, graph downsampling, and CSV/JSON export.
+Hardware, firmware, and backend system for measuring propeller and brushless motor thrust using a load cell, HX711 24-bit ADC, and ESP8266 (NodeMCU v2 / Wemos D1 Mini), paired with a FastAPI backend and a standalone cross-platform desktop app (**Thrust Bench**).
+
+## Download & Install (Windows, macOS, Linux)
+
+Pre-built standalone installers (bundling the FastAPI backend—no Python or Node setup required) are published on the [Latest GitHub Release](https://github.com/mfa342247/Prop-and-Motor-ThrustTest/releases/latest):
+
+- **Windows:** Download `Thrust-Bench-Setup-1.0.0.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
+- **macOS (Apple Silicon):** Download `Thrust-Bench-1.0.0-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(First launch on unsigned builds: Right-click → **Open**, or run `xattr -cr "/Applications/Thrust Bench.app"`.)*
+- **Linux:** Download `Thrust-Bench-1.0.0-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.0.0-amd64.deb` (`sudo apt install ./Thrust-Bench-1.0.0-amd64.deb`).
 
 For complete wire-level schemas, WebSocket events, physics formulas, and REST API request/response payloads, see [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
@@ -276,3 +284,33 @@ curl -X DELETE http://127.0.0.1:8000/api/v1/runs/1
 ## Documentation
 
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — Unified device/backend JSON protocol (USB Serial, `WS /ws/device`, `POST /api/v1/ingest`), calibration & impulse math, `WS /ws/live` events, and complete REST endpoint reference.
+
+## Desktop Frontend (`frontend/`)
+
+Cross-platform desktop workstation (macOS, Windows, Linux) built with Electron, Vite, React, and TypeScript. All pure physics, unit conversions (`G0 = 9.80665`), file-format codecs, and API logic live in `frontend/src/core/` for future reuse by separate iOS and Android apps.
+
+### Quickstart
+
+```bash
+cd frontend
+npm install
+npm test
+npm run desktop:start
+```
+
+For browser-only development against a running FastAPI backend:
+
+```bash
+cd frontend
+npm run dev:web
+```
+
+### Supported Units & Graph File Formats
+
+- **X-axis time**: `s` (seconds) and `ms` (milliseconds) since recording start
+- **Y-axis thrust**: `N`, `kgf`, `gf`, `lbf`, `ozf`, and `mN` (computed from `G0 = 9.80665 m/s²`)
+- **Direct graph data export & reopen**:
+  - `.csv` (`thrust-bench-csv-v1` with metadata comments, compatible with Excel, MATLAB, Python)
+  - `.thrust.json` (`thrust-bench.run.v1` lossless run + sample archive)
+  - `.eng` (RASP / OpenRocket / RockSim propulsion thrust curve)
+- **Visual figure export**: `.svg` (vector) and `.png` (2400×1440 HiDPI)

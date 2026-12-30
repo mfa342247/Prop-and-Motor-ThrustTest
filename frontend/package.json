@@ -1,0 +1,117 @@
+{
+  "name": "thrust-bench-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cross-platform desktop thrust test bench for ESP8266 load-cell telemetry, recording, and curve analysis",
+  "author": "Muhammed Fatih Adak <80567590+mfa342247@users.noreply.github.com>",
+  "homepage": "https://github.com/mfa342247/Prop-and-Motor-ThrustTest",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev:web": "vite --port 5173",
+    "dev": "concurrently -k \"npm run dev:web\" \"wait-on http://127.0.0.1:5173 && NODE_ENV=development electron .\"",
+    "build": "tsc -b && vite build",
+    "build:backend": "python3 ../backend/build_backend.py || python ../backend/build_backend.py",
+    "test": "vitest run",
+    "desktop:start": "npm run build && electron .",
+    "desktop:pack": "npm run build && electron-builder --dir",
+    "desktop:dist": "npm run build:backend && npm run build && electron-builder --publish never"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "electron": "^35.2.1",
+    "electron-builder": "^26.0.12",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.thrustbench.desktop",
+    "productName": "Thrust Bench",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/thrust-backend",
+        "to": "backend"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "eng",
+        "name": "RASP Thrust Curve",
+        "role": "Viewer"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Thrust-Bench-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 140,
+          "y": 200
+        },
+        {
+          "x": 400,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Thrust-Bench-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Thrust Bench"
+    },
+    "linux": {
+      "category": "Science",
+      "icon": "build/icon.png",
+      "maintainer": "Muhammed Fatih Adak <80567590+mfa342247@users.noreply.github.com>",
+      "synopsis": "Propeller and brushless motor load-cell thrust test bench",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "artifactName": "Thrust-Bench-${version}-${arch}.${ext}"
+    }
+  }
+}

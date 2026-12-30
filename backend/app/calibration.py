@@ -8,8 +8,10 @@ from typing import Any, Literal, TypeVar
 
 G0 = 9.80665
 G_TO_N = 0.00980665
-ThrustUnit = Literal["g", "n", "kgf"]
-ALLOWED_UNITS: tuple[ThrustUnit, ...] = ("g", "n", "kgf")
+LBF_TO_G = 453.59237
+OZF_TO_G = 28.349523125
+ThrustUnit = Literal["g", "gf", "n", "kgf", "lbf", "ozf", "mn"]
+ALLOWED_UNITS: tuple[ThrustUnit, ...] = ("g", "gf", "n", "kgf", "lbf", "ozf", "mn")
 
 T = TypeVar("T")
 
@@ -60,14 +62,20 @@ def apply_calibration(raw: int | float, offset: int | float, scale_factor: float
 
 
 def convert_thrust_unit(thrust_g: float, unit: str) -> float:
-    """Convert grams-force to the requested unit ('g', 'n', or 'kgf')."""
+    """Convert grams-force to the requested unit ('g', 'gf', 'n', 'kgf', 'lbf', 'ozf', or 'mn')."""
     normalized = unit.lower()
-    if normalized == "g":
+    if normalized in ("g", "gf"):
         return float(thrust_g)
     if normalized == "n":
         return grams_to_newtons(thrust_g)
     if normalized == "kgf":
         return grams_to_kgf(thrust_g)
+    if normalized == "lbf":
+        return _validate_finite("thrust_g", thrust_g) / LBF_TO_G
+    if normalized == "ozf":
+        return _validate_finite("thrust_g", thrust_g) / OZF_TO_G
+    if normalized == "mn":
+        return grams_to_newtons(thrust_g) * 1000.0
     raise ValueError(f"Unsupported thrust unit {unit!r}; expected one of {ALLOWED_UNITS}")
 
 

@@ -27,3 +27,14 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Frontend dependencies and build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/release/
+*.tsbuildinfo
+
+# PyInstaller build artifacts
+backend/build/
+backend/dist/
+*.spec
