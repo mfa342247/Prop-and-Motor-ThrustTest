@@ -46,7 +46,7 @@ Standard 4-wire Wheatstone bridge load cell wiring (always verify wire colors ag
 | White | `A-` | Amplifier Input - |
 | Green | `A+` | Amplifier Input + |
 
-- **Sample Rate (`RATE` pin on HX711):** Tie `RATE` **LOW (`GND`)** for **10 Hz** or **HIGH (`VCC`)** for **80 Hz**.
+- **Sample Rate (`RATE` pin on HX711):** Tie `RATE` **LOW (`GND`)** for **10 Hz** or **HIGH (`VCC`)** for **80 Hz**. On most commercial HX711 breakout PCBs, `RATE` is not exposed on the breadboard header—it is a solder jumper or `0 Ω` resistor on the back of the board (defaulting to **10 Hz** until modified for **80 Hz**).
 
 ### HX711 to ESP8266 (NodeMCU v2 / Wemos D1 Mini)
 
@@ -63,6 +63,14 @@ Standard 4-wire Wheatstone bridge load cell wiring (always verify wire colors ag
 > - `D8 (GPIO15)` must remain LOW at boot (internal/external pull-down conflicts with HX711 signaling).
 >
 > Using `D5 (GPIO14)` and `D6 (GPIO12)` keeps boot behavior reliable even when the HX711 is powered and driving `DOUT` during reset.
+
+### Breadboard Setup Notes
+
+No extra pull-up resistors or level shifters are needed between the ESP8266 and HX711 on a breadboard, but keep these practical points in mind:
+
+- **Keep load-cell wires (`E+`, `E-`, `A-`, `A+`) off the breadboard:** Insert only the HX711 digital header (`VCC`, `SCK`, `DT`, `GND`) into 4 separate breadboard rows. Solder the load cell's 4 Wheatstone-bridge wires directly to the HX711 pads (or use a soldered header with a crimped connector) — `A+`/`A-` signals are in the microvolt/millivolt range, so loose breadboard contacts cause heavy drift, resistance jumps, and motor/ESC noise.
+- **`VCC` vs. `VDD` and Wi-Fi power decoupling:** On standard 4-pin HX711 modules, power `VCC` from ESP8266 `3V3` (never `5V`/`VIN` directly, so `DT` stays at 3.3 V logic). Optionally place a `10 µF`–`100 µF` electrolytic capacitor across the breadboard `3V3` and `GND` rails near the HX711 to smooth ~300 mA ESP8266 Wi-Fi TX bursts. On 5-pin HX711 breakouts with separate `VCC` and `VDD` (e.g., SparkFun), power **both** (`VDD` → `3V3` for digital logic; `VCC` → `3V3` or `5V`/`VIN` for analog excitation).
+- **Board width & vibration isolation:** Wemos D1 Mini and narrow NodeMCU v2 (Amica/CP2102, 0.9" width) leave accessible holes on a single breadboard, whereas wide NodeMCU v3 (LoLin/CH340, 1.1" width) spans all 10 holes across and needs two side-by-side breadboards or female-to-male jumpers. Keep the breadboard mechanically isolated from the vibrating motor mount so jumper contacts do not shake during runs.
 
 > **Safety note:** Securely mount the motor and load cell fixture, test indoors only with proper guards or outdoors, and keep hands and cables clear of the propeller arc.
 
