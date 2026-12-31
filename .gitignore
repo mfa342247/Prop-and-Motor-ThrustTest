@@ -45,5 +45,13 @@ android/local.properties
 android/**/build/
 android/app/release/
 
+# iOS / Xcode / SwiftPM build artifacts
+ios/.build/
+ios/**/.build/
+ios/build/
+ios/DerivedData/
+ios/**/xcuserdata/
+ios/release/
+
 # Impeccable local mocks
 .impeccable/mocks/

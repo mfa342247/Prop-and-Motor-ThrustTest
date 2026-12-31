@@ -1,6 +1,6 @@
 {
   "name": "thrust-bench-desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Cross-platform desktop thrust test bench for ESP8266 load-cell telemetry, recording, and curve analysis",
   "author": "Muhammed Fatih Adak <80567590+mfa342247@users.noreply.github.com>",

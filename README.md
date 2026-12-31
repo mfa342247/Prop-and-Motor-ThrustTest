@@ -6,10 +6,11 @@ Hardware, firmware, and backend system for measuring propeller and brushless mot
 
 Pre-built standalone installers (bundling the FastAPI backend—no Python or Node setup required) are published on the [Latest GitHub Release](https://github.com/mfa342247/Prop-and-Motor-ThrustTest/releases/latest):
 
-- **Windows:** Download `Thrust-Bench-Setup-1.1.0.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
-- **macOS (Apple Silicon):** Download `Thrust-Bench-1.1.0-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(If your browser adds macOS quarantine on an un-notarized build, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.)*
-- **Linux:** Download `Thrust-Bench-1.1.0-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.1.0-amd64.deb` (`sudo apt install ./Thrust-Bench-1.1.0-amd64.deb`).
-- **Android:** Download `Thrust-Bench-1.1.0-android.apk` and install on Android 8.0+ (API 26+) phones or tablets.
+- **Windows:** Download `Thrust-Bench-Setup-1.2.0.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
+- **macOS (Apple Silicon):** Download `Thrust-Bench-1.2.0-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(If your browser adds macOS quarantine on an un-notarized build, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.)*
+- **Linux:** Download `Thrust-Bench-1.2.0-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.2.0-amd64.deb` (`sudo apt install ./Thrust-Bench-1.2.0-amd64.deb`).
+- **Android:** Download `Thrust-Bench-1.2.0-android.apk` and install on Android 8.0+ (API 26+) phones or tablets.
+- **iOS / iPadOS:** Download `Thrust-Bench-1.2.0-ios-unsigned.ipa` (sideload with AltStore, SideStore, or Sideloadly) or open `ios/ThrustBench.xcodeproj` in Xcode to install directly to your iPhone or iPad.
 
 For complete wire-level schemas, WebSocket events, physics formulas, and REST API request/response payloads, see [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
@@ -343,4 +344,23 @@ cd android
 ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon
 # Release APK (uses debug signing fallback unless THRUST_KEYSTORE_* env vars are set)
 ./gradlew assembleRelease --no-daemon
+```
+
+## iOS / iPadOS Mobile App (`ios/`)
+
+Native Swift 6 + SwiftUI app (iOS 17.0+ / iPadOS 17.0+) built on `ios/ThrustBenchKit` (SwiftPM) and `ios/ThrustBench.xcodeproj`:
+
+- **Standalone iPhone Wi-Fi / Personal Hotspot Hub**: Embedded HTTP + RFC 6455 WebSocket server (`0.0.0.0:8000` exposing `WS /ws/device`, `POST /api/v1/ingest`, `GET /api/v1/health`) with live Wi-Fi (`en0`) and Personal Hotspot (`bridge100`) IPv4 addresses so `firmware/src/main.cpp` connects directly to your iPhone in the field with zero PC, plus Direct ESP WebSocket client.
+- **Remote Mac/PC/Pi Backend & Remote USB Serial**: Connects to `http://<host>:8000` + `ws://<host>:8000/ws/live`, including remote USB serial port listing and connect/disconnect (`/api/v1/sources/serial/*`) to bridge Apple's iOS non-MFi USB-UART restriction.
+- **On-Device Simulator, SQLite & Exports**: 50 Hz `step_sweep`, `ramp_hold`, and `manual_throttle` simulator, WAL-mode SQLite3 run storage, dashed graph comparison overlay with live vernier scrub `Δ` and haptic peak-cross tick, and Share/Save for `.csv`, `.thrust.json`, `.eng`, `.svg`, and `2400×1440` `.png`.
+
+### Build & Test iOS
+
+```bash
+# Run Swift Testing suite on macOS
+swift test --package-path ios/ThrustBenchKit
+
+# Open ios/ThrustBench.xcodeproj in Xcode to run on your iPhone/iPad, or build unsigned .ipa:
+xcodebuild -project ios/ThrustBench.xcodeproj -scheme ThrustBench -sdk iphoneos -configuration Release \
+  -derivedDataPath ios/build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 ```

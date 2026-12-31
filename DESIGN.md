@@ -1,7 +1,7 @@
 # Thrust Bench Design System (`DESIGN.md`)
 
 **Direction:** Precision Vernier & Metrology Card fused with Material You M3 (`seed:a1dbd4b6cb59c210`)  
-**Platforms:** Desktop (`frontend/` — Electron + React) & Android (`android/` — Native Kotlin + Jetpack Compose Material 3)
+**Platforms:** Desktop (`frontend/` — Electron + React), Android (`android/` — Native Kotlin + Jetpack Compose M3), & iOS/iPadOS (`ios/` — Native Swift 6 + SwiftUI)
 
 ---
 
@@ -22,6 +22,10 @@
   - Recording / Error: `#DC2626` (light) / `#EF4444` (dark)
   - Warning / Untared: `#B45309` (light) / `#FBBF24` (dark)
   - Comparison Trace: `#52525B` (light) / `#A1A1AA` (dark), rendered dashed (`14px` dash, `10px` gap)
+
+### iOS / iPadOS (Apple HIG + Signal Vermilion)
+- Semantic iOS system surfaces (`Color(.systemBackground)`, `Color(.secondarySystemGroupedBackground)`), `.regularMaterial` floating vernier loupe, and single `AccentColor` tint (`#C84317` light / `#F26B3A` dark).
+- Adaptive `TabView` (`Bench`, `Runs`, `Rig` with `.tabViewStyle(.sidebarAdaptable)` on iOS 18+), Large Title `NavigationStack`, inset-grouped `List` & `Form`, `.monospacedDigit()` telemetry, and VoiceOver `charts.md` summaries.
 
 ## 2. Typography
 

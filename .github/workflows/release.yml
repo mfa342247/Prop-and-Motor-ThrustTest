@@ -149,9 +149,45 @@ jobs:
           path: android/release/*.apk
           if-no-files-found: error
 
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run SwiftPM unit tests
+        run: swift test --package-path ios/ThrustBenchKit
+
+      - name: Build unsigned iOS Release app and package IPA
+        run: |
+          xcodebuild \
+            -project ios/ThrustBench.xcodeproj \
+            -scheme ThrustBench \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.0"; fi
+          mkdir -p ios/release/Payload
+          cp -R ios/build/DerivedData/Build/Products/Release-iphoneos/ThrustBench.app ios/release/Payload/ThrustBench.app
+          (cd ios/release && zip -qry "Thrust-Bench-${VERSION}-ios-unsigned.ipa" Payload)
+          rm -rf ios/release/Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-ios
+          path: ios/release/*.ipa
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-installers, build-android]
+    needs: [build-installers, build-android, build-ios]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -175,3 +211,4 @@ jobs:
             - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**. If macOS flags an un-notarized browser download on first open, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.
             - **Linux (`Thrust-Bench-*.AppImage` / `.deb`)**: Run the portable AppImage (`chmod +x Thrust-Bench-*.AppImage && ./Thrust-Bench-*.AppImage`) or install the `.deb` package (`sudo apt install ./Thrust-Bench-*.deb`).
             - **Android (`Thrust-Bench-*-android.apk`)**: Install on Android 8.0+ (API 26+) phones and tablets for standalone USB-OTG, Phone Wi-Fi Hub, or Remote FastAPI bench operation.
+            - **iOS / iPadOS (`Thrust-Bench-*-ios-unsigned.ipa`)**: Sideload onto iPhone or iPad (iOS 17.0+) using AltStore, SideStore, or Sideloadly, or build directly from `ios/ThrustBench.xcodeproj` in Xcode.
