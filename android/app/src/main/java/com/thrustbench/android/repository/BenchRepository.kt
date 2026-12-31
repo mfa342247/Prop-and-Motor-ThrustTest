@@ -92,7 +92,7 @@ data class BenchUiState(
             usbConnected || hubStatus.running || directEspConnected || simulatorStatus.running || devices.any { it.connected }
         }
     val usbConnectedDeviceName: String? get() = usbConnectedName
-    val directEspWsUrl: String get() = directEspUrl ?: "ws://192.168.4.1:81/ws"
+    val directEspWsUrl: String get() = directEspUrl ?: "ws://192.168.4.1:81/ws/device"
     val directEspWsConnected: Boolean get() = directEspConnected
     val profiles: List<CalibrationProfile> get() = calibrationProfiles
     val activeViewKey: String get() = selectedSourceId

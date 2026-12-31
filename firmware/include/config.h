@@ -15,7 +15,7 @@
 #endif
 
 #ifndef FW_VERSION
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.3.0"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -79,6 +79,25 @@
 
 #ifndef ENABLE_WIFI_STREAM
 #define ENABLE_WIFI_STREAM true
+#endif
+
+// ---------------------------------------------------------------------------
+// ESP8266 SoftAP ("Board's own Wi-Fi") & local WebSocket server
+// ---------------------------------------------------------------------------
+#ifndef ENABLE_SOFTAP
+#define ENABLE_SOFTAP true
+#endif
+
+#ifndef SOFTAP_SSID
+#define SOFTAP_SSID "ThrustBench-Rig"
+#endif
+
+#ifndef SOFTAP_PASSWORD
+#define SOFTAP_PASSWORD ""
+#endif
+
+#ifndef SOFTAP_WS_PORT
+#define SOFTAP_WS_PORT 81
 #endif
 
 #ifndef ENABLE_HTTP_FALLBACK

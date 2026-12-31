@@ -138,7 +138,7 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleRelease --no-daemon
           VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.1"; fi
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.3.0"; fi
           mkdir -p release
           cp app/build/outputs/apk/release/app-release.apk "release/Thrust-Bench-${VERSION}-android.apk"
 
@@ -172,7 +172,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
           VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.1"; fi
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.3.0"; fi
           mkdir -p ios/release/Payload
           cp -R ios/build/DerivedData/Build/Products/Release-iphoneos/ThrustBench.app ios/release/Payload/ThrustBench.app
           (cd ios/release && zip -qry "Thrust-Bench-${VERSION}-ios-unsigned.ipa" Payload)
@@ -210,5 +210,5 @@ jobs:
             - **Windows (`Thrust-Bench-Setup-*.exe`)**: Run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
             - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**. If macOS flags an un-notarized browser download on first open, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.
             - **Linux (`Thrust-Bench-*.AppImage` / `.deb`)**: Run the portable AppImage (`chmod +x Thrust-Bench-*.AppImage && ./Thrust-Bench-*.AppImage`) or install the `.deb` package (`sudo apt install ./Thrust-Bench-*.deb`).
-            - **Android (`Thrust-Bench-*-android.apk`)**: Install on Android 8.0+ (API 26+) phones and tablets for standalone USB-OTG, Phone Wi-Fi Hub, or Remote FastAPI bench operation.
-            - **iOS / iPadOS (`Thrust-Bench-*-ios-unsigned.ipa`)**: Sideload onto iPhone or iPad (iOS 17.0+) using AltStore, SideStore, or Sideloadly, or build directly from `ios/ThrustBench.xcodeproj` in Xcode.
+            - **Android (`Thrust-Bench-*-android.apk`)**: Install on Android 8.0+ (API 26+) phones and tablets for standalone USB-OTG, Board's Wi-Fi (`ThrustBench-Rig`), Phone Wi-Fi Hub, or Via Computer bench operation.
+            - **iOS / iPadOS (`Thrust-Bench-*-ios-unsigned.ipa`)**: Sideload onto iPhone or iPad (iOS 17.0+) using AltStore, SideStore, or Sideloadly, or build directly from `ios/ThrustBench.xcodeproj` in Xcode (supports Board's Wi-Fi `ThrustBench-Rig`, Phone Wi-Fi Hub, Via Computer, and single-screen portrait layout).

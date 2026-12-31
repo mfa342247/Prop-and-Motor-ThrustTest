@@ -706,6 +706,14 @@ export const App: React.FC = () => {
           await client.disconnectSerial();
           showToast('Serial disconnected');
         }}
+        onConnectEspAp={async (url) => {
+          await client.connectEspAp(url);
+          showToast('Connected to Board Wi-Fi');
+        }}
+        onDisconnectEspAp={async () => {
+          await client.disconnectEspAp();
+          showToast('Board Wi-Fi disconnected');
+        }}
         onTare={async (samplesCount) => {
           await client.tareDevice(samplesCount);
           showToast('Load cell tared');

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Play, Square, Usb, Wifi, X } from 'lucide-react';
+import { DEFAULT_ESP_AP_URL } from '../core/api';
 import { getDesktopBridge } from '../utils/exportIo';
 import type {
   CalibrationProfile,
@@ -18,6 +19,8 @@ interface RigSetupPanelProps {
   onRefreshPorts: () => Promise<SerialPortInfo[]>;
   onConnectSerial: (port: string, baud: number) => Promise<void>;
   onDisconnectSerial: () => Promise<void>;
+  onConnectEspAp: (url: string) => Promise<void>;
+  onDisconnectEspAp: () => Promise<void>;
   onTare: (samples: number) => Promise<void>;
   onCalibrate: (knownWeightG: number, samples: number) => Promise<void>;
   onSaveProfile: (name: string, offset: number, scaleFactor: number) => Promise<void>;
@@ -42,6 +45,8 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
   onRefreshPorts,
   onConnectSerial,
   onDisconnectSerial,
+  onConnectEspAp,
+  onDisconnectEspAp,
   onTare,
   onCalibrate,
   onSaveProfile,
@@ -52,6 +57,8 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
 }) => {
   const [ports, setPorts] = useState<SerialPortInfo[]>([]);
   const [selectedPort, setSelectedPort] = useState('');
+  const [espApUrl, setEspApUrl] = useState(DEFAULT_ESP_AP_URL);
+  const [espApError, setEspApError] = useState<string | null>(null);
   const [knownWeightG, setKnownWeightG] = useState('500');
   const [profileName, setProfileName] = useState('');
   const [simProfile, setSimProfile] = useState<'step_sweep' | 'ramp_hold' | 'manual_throttle'>('step_sweep');
@@ -90,6 +97,8 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
   const activeDevice = devices.find((d) => d.connected) ?? devices[0] ?? null;
   const simRunning = Boolean(sources?.simulator.running);
   const serialConnected = Boolean(sources?.serial.connected);
+  const espApConnected = Boolean(sources?.esp_ap?.connected);
+  const espApStatusError = espApError ?? sources?.esp_ap?.last_error ?? null;
 
   const runBusy = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -199,6 +208,73 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
                       <span>Connect</span>
                     </button>
                   )}
+                </div>
+
+                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10, marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="sheet-row">
+                    <span className="sheet-section-title" style={{ fontSize: 13 }}>
+                      Board&apos;s own Wi-Fi (ThrustBench-Rig)
+                    </span>
+                    <span className="mono" style={{ fontSize: 12, color: espApConnected ? 'var(--accent-green, #22c55e)' : 'var(--text-muted)' }}>
+                      {espApConnected
+                        ? `Connected${sources?.esp_ap?.device_id ? ` (${sources.esp_ap.device_id})` : ''}`
+                        : 'Not connected'}
+                    </span>
+                  </div>
+                  <div className="sidebar-row-sub">
+                    1. Connect this computer&apos;s Wi-Fi to ThrustBench-Rig. 2. Click Connect to Board Wi-Fi.
+                  </div>
+                  <div className="sheet-row">
+                    <input
+                      type="text"
+                      className="bench-input grow mono"
+                      value={espApUrl}
+                      onChange={(e) => setEspApUrl(e.target.value)}
+                      disabled={espApConnected || busy}
+                      placeholder={DEFAULT_ESP_AP_URL}
+                      aria-label="Board Wi-Fi WebSocket URL"
+                    />
+                    {espApConnected ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() =>
+                          runBusy(async () => {
+                            setEspApError(null);
+                            await onDisconnectEspAp();
+                          })
+                        }
+                      >
+                        <Wifi size={14} strokeWidth={1.5} />
+                        <span>Disconnect</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy || !espApUrl.trim()}
+                        onClick={() =>
+                          runBusy(async () => {
+                            setEspApError(null);
+                            try {
+                              await onConnectEspAp(espApUrl.trim());
+                            } catch (err) {
+                              setEspApError(err instanceof Error ? err.message : String(err));
+                            }
+                          })
+                        }
+                      >
+                        <Wifi size={14} strokeWidth={1.5} />
+                        <span>Connect to Board Wi-Fi</span>
+                      </button>
+                    )}
+                  </div>
+                  {espApStatusError ? (
+                    <div className="sidebar-row-sub" style={{ color: 'var(--accent-red, #ef4444)' }}>
+                      {espApStatusError}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
@@ -376,7 +452,7 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
                   </span>
                 </div>
                 <div className="sidebar-row-sub">
-                  Enter one of these addresses in the iPhone or Android app under Rig &amp; Links → Remote FastAPI
+                  Enter one of these addresses in the iPhone or Android app under Rig → Via Computer
                   while on the same Wi-Fi network.
                 </div>
                 {lanInfo && lanInfo.lanUrls.length > 0 ? (

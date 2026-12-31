@@ -27,6 +27,8 @@ from .protocol import (
     DevicePingRequest,
     DeviceSetCalibrationRequest,
     DeviceTareRequest,
+    EspApConnectRequest,
+    EspApStatusResponse,
     GraphPoint,
     HealthResponse,
     HttpIngestBatchRequest,
@@ -99,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             connected_devices=hub.connected_device_count(),
             serial_connected=sources.serial.connected,
             simulator_running=sources.simulator.running,
+            esp_ap_connected=sources.esp_ap.connected,
         )
 
     @app.get("/api/v1/status", response_model=SystemStatusResponse, tags=["system"])
@@ -517,6 +520,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/sources/serial/disconnect", response_model=SerialStatusResponse, tags=["sources"])
     async def serial_disconnect(request: Request) -> SerialStatusResponse:
         return await _get_hub(request).disconnect_serial()
+
+    @app.post("/api/v1/sources/esp-ap/connect", response_model=EspApStatusResponse, tags=["sources"])
+    async def esp_ap_connect(
+        request: Request,
+        payload: EspApConnectRequest = Body(default_factory=EspApConnectRequest),
+    ) -> EspApStatusResponse:
+        hub = _get_hub(request)
+        try:
+            return await hub.connect_esp_ap(url=payload.url)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to connect to ESP SoftAP {payload.url}: {exc}") from exc
+
+    @app.post("/api/v1/sources/esp-ap/disconnect", response_model=EspApStatusResponse, tags=["sources"])
+    async def esp_ap_disconnect(request: Request) -> EspApStatusResponse:
+        return await _get_hub(request).disconnect_esp_ap()
 
     @app.post("/api/v1/sources/simulator/start", response_model=SimulatorStatusResponse, tags=["sources"])
     async def simulator_start(

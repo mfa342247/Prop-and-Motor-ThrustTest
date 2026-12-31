@@ -144,7 +144,7 @@ struct StatusMessage {
     float scale_factor = 1.0f;
     bool tared = false;
     bool hx711_ready = false;
-    std::string transport;  // "serial" or "wifi"
+    std::string transport;  // "serial", "wifi", or "wifi_ap"
     bool has_rssi = false;
     int32_t rssi = 0;
 };
@@ -202,5 +202,21 @@ std::string serialize_http_ingest_json(const char* device_id,
 
 ParsedCommand parse_command_json(const char* json, size_t len);
 ParsedCommand parse_command_json(const char* json);
+
+// ---------------------------------------------------------------------------
+// Wi-Fi SoftAP / STA mode selection & WPA2 password validation
+// ---------------------------------------------------------------------------
+enum class WifiModePolicy {
+    Off,
+    ApOnly,
+    StaOnly,
+    ApAndSta,
+};
+
+WifiModePolicy SelectWifiModePolicy(bool enable_softap,
+                                    const char* sta_ssid,
+                                    const char* softap_password);
+
+bool softap_has_valid_wpa2_password(const char* pw);
 
 }  // namespace thrust_core

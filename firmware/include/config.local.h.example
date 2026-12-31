@@ -8,6 +8,12 @@
 // #define WIFI_SSID "your-wifi-ssid"
 // #define WIFI_PASSWORD "your-wifi-password"
 
+// Optional SoftAP ("Board's own Wi-Fi") overrides:
+// #define ENABLE_SOFTAP true
+// #define SOFTAP_SSID "ThrustBench-Rig"
+// #define SOFTAP_PASSWORD ""  // >= 8 chars for WPA2, or "" for open AP
+// #define SOFTAP_WS_PORT 81
+
 // #define BACKEND_HOST "192.168.1.50"
 // #define BACKEND_PORT 8000
 

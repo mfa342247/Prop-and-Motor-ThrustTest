@@ -105,8 +105,8 @@ public enum ConnectionMode: String, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
     public var label: String {
         switch self {
-        case .standalone: "Standalone iPhone"
-        case .remoteBackend: "Remote FastAPI"
+        case .standalone: "Direct to Board"
+        case .remoteBackend: "Via Computer"
         }
     }
 }

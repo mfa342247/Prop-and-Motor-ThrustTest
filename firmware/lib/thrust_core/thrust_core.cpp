@@ -647,4 +647,31 @@ ParsedCommand parse_command_json(const char* json, size_t len) {
     return parsed;
 }
 
+// ---------------------------------------------------------------------------
+// Wi-Fi SoftAP / STA mode selection & WPA2 password validation
+// ---------------------------------------------------------------------------
+WifiModePolicy SelectWifiModePolicy(bool enable_softap,
+                                    const char* sta_ssid,
+                                    const char* softap_password) {
+    (void)softap_password;
+    const bool has_sta = (sta_ssid != nullptr && sta_ssid[0] != '\0');
+    if (enable_softap && has_sta) {
+        return WifiModePolicy::ApAndSta;
+    }
+    if (enable_softap) {
+        return WifiModePolicy::ApOnly;
+    }
+    if (has_sta) {
+        return WifiModePolicy::StaOnly;
+    }
+    return WifiModePolicy::Off;
+}
+
+bool softap_has_valid_wpa2_password(const char* pw) {
+    if (pw == nullptr) {
+        return false;
+    }
+    return std::strlen(pw) >= 8u;
+}
+
 }  // namespace thrust_core

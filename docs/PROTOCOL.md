@@ -9,7 +9,8 @@ The device-to-backend JSON protocol is identical across real-time transports, wi
 | Transport | Direction | Endpoint / Parameters | Framing |
 | --- | --- | --- | --- |
 | USB Serial | Bidirectional | `115200` baud, 8N1 | `\n`-delimited JSON lines (JSONL) |
-| Wi-Fi WebSocket | Bidirectional | `WS /ws/device` | UTF-8 JSON text frames |
+| Wi-Fi WebSocket (STA) | Bidirectional | `WS /ws/device` | UTF-8 JSON text frames |
+| Wi-Fi SoftAP WebSocket | Bidirectional | SSID `ThrustBench-Rig` (`192.168.4.1`), `ws://192.168.4.1:81/ws/device` | UTF-8 JSON text frames |
 | HTTP Batch Fallback | Device -> Backend | `POST /api/v1/ingest` | JSON request/response body |
 | Built-in Simulator | In-process | Controlled via `/api/v1/sources/simulator/*` | Speaks the same sample/status/ack/command model |
 | Frontend Live Stream | Backend -> Client | `WS /ws/live` | UTF-8 JSON text frames |
@@ -124,8 +125,8 @@ Sent on USB Serial boot, on `WS /ws/device` connect, and in response to `{"cmd":
 | `scale_factor` | number | Current scale factor (raw counts per gram-force) |
 | `tared` | boolean | Whether the device is tared |
 | `hx711_ready` | boolean | `true` if HX711 is responding |
-| `transport` | string | `"wifi"`, `"serial"`, `"http"`, or `"simulator"` |
-| `rssi` | integer \| null | Wi-Fi signal strength in dBm; omitted or `null` for `"serial"` / `"simulator"` |
+| `transport` | string | `"wifi"`, `"wifi_ap"`, `"serial"`, `"http"`, or `"simulator"` |
+| `rssi` | integer \| null | Wi-Fi signal strength in dBm; omitted or `null` for `"wifi_ap"`, `"serial"`, or `"simulator"` |
 
 #### `ack`
 

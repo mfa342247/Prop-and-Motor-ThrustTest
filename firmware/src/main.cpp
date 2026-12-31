@@ -4,6 +4,7 @@
 #include <ESP8266WiFi.h>
 #include <HX711.h>
 #include <WebSocketsClient.h>
+#include <WebSocketsServer.h>
 #include <WiFiClient.h>
 
 #include <cmath>
@@ -18,6 +19,7 @@ namespace {
 enum class Transport {
     SerialPort,
     Wifi,
+    WifiAp,
 };
 
 enum class WifiState {
@@ -36,6 +38,7 @@ enum class PendingOpKind {
 struct PendingOp {
     PendingOpKind kind = PendingOpKind::None;
     Transport source = Transport::SerialPort;
+    uint8_t client_num = 0;
     uint16_t target_samples = 0;
     uint16_t collected = 0;
     int64_t sum_raw = 0;
@@ -61,6 +64,7 @@ constexpr size_t kUrlBufferSize = 192u;
 // Hardware & protocol state
 HX711 g_scale;
 WebSocketsClient g_ws_client;
+WebSocketsServer g_ws_server(SOFTAP_WS_PORT);
 thrust_core::Median3Filter g_filter(EMA_ALPHA);
 thrust_core::ThrustCalibrator g_calibrator;
 thrust_core::RateEstimator g_rate_estimator(RATE_WINDOW_SIZE);
@@ -68,6 +72,7 @@ thrust_core::RateEstimator g_rate_estimator(RATE_WINDOW_SIZE);
 WifiState g_wifi_state = WifiState::Disabled;
 bool g_ws_initialized = false;
 bool g_ws_connected = false;
+bool g_softap_active = false;
 uint32_t g_wifi_attempt_ms = 0;
 
 uint32_t g_seq = 0;
@@ -106,19 +111,25 @@ bool is_hx711_ready(uint32_t now_ms) {
     return g_hx711_seen_ready && (static_cast<uint32_t>(now_ms - g_last_hx711_ready_ms) <= HX711_READY_STALE_MS);
 }
 
-void emit_json_line(const char* json, size_t len, Transport target) {
+void emit_json_line(const char* json, size_t len, Transport target, uint8_t client_num = 0) {
     if (json == nullptr || len == 0) {
         return;
     }
     if (target == Transport::SerialPort) {
         Serial.write(reinterpret_cast<const uint8_t*>(json), len);
         Serial.write('\n');
-    } else if (g_ws_connected) {
-        g_ws_client.sendTXT(const_cast<char*>(json), len);
+    } else if (target == Transport::Wifi) {
+        if (g_ws_connected) {
+            g_ws_client.sendTXT(const_cast<char*>(json), len);
+        }
+    } else if (target == Transport::WifiAp) {
+        if (g_softap_active) {
+            g_ws_server.sendTXT(client_num, const_cast<char*>(json), len);
+        }
     }
 }
 
-void send_status(Transport target) {
+void send_status(Transport target, uint8_t client_num = 0) {
     const uint32_t now_ms = millis();
     thrust_core::StatusMessage status;
     status.device_id = kDeviceId;
@@ -131,13 +142,16 @@ void send_status(Transport target) {
         status.transport = "wifi";
         status.has_rssi = true;
         status.rssi = static_cast<int32_t>(WiFi.RSSI());
+    } else if (target == Transport::WifiAp) {
+        status.transport = "wifi_ap";
+        status.has_rssi = false;
     } else {
         status.transport = "serial";
         status.has_rssi = false;
     }
 
     const size_t len = thrust_core::serialize_status_json(status, g_tx_buf, sizeof(g_tx_buf));
-    emit_json_line(g_tx_buf, len, target);
+    emit_json_line(g_tx_buf, len, target, client_num);
 }
 
 void send_ack(Transport target,
@@ -146,7 +160,8 @@ void send_ack(Transport target,
               const char* message,
               bool include_calibration = false,
               bool include_device_ms = false,
-              uint32_t device_ms = 0) {
+              uint32_t device_ms = 0,
+              uint8_t client_num = 0) {
     thrust_core::AckMessage ack;
     ack.device_id = kDeviceId;
     ack.cmd = (cmd != nullptr) ? cmd : "unknown";
@@ -161,7 +176,7 @@ void send_ack(Transport target,
     ack.message = (message != nullptr) ? message : "";
 
     const size_t len = thrust_core::serialize_ack_json(ack, g_tx_buf, sizeof(g_tx_buf));
-    emit_json_line(g_tx_buf, len, target);
+    emit_json_line(g_tx_buf, len, target, client_num);
 }
 
 void load_calibration_from_eeprom() {
@@ -189,15 +204,15 @@ bool save_calibration_to_eeprom() {
     return EEPROM.commit();
 }
 
-void handle_command_json(const char* json, size_t len, Transport source) {
+void handle_command_json(const char* json, size_t len, Transport source, uint8_t client_num = 0) {
     const thrust_core::ParsedCommand cmd = thrust_core::parse_command_json(json, len);
     switch (cmd.type) {
         case thrust_core::CommandType::Ping:
-            send_ack(source, "ping", true, "pong", false, true, millis());
+            send_ack(source, "ping", true, "pong", false, true, millis(), client_num);
             return;
 
         case thrust_core::CommandType::GetStatus:
-            send_status(source);
+            send_status(source, client_num);
             return;
 
         case thrust_core::CommandType::SetCalibration: {
@@ -206,7 +221,10 @@ void handle_command_json(const char* json, size_t len, Transport source) {
                          "set_calibration",
                          false,
                          "Invalid scale_factor (must be finite and non-zero)",
-                         true);
+                         true,
+                         false,
+                         0,
+                         client_num);
                 return;
             }
             if (cmd.save) {
@@ -215,32 +233,42 @@ void handle_command_json(const char* json, size_t len, Transport source) {
                              "set_calibration",
                              false,
                              "Calibration applied in RAM, but EEPROM commit failed",
-                             true);
+                             true,
+                             false,
+                             0,
+                             client_num);
                     return;
                 }
                 send_ack(source,
                          "set_calibration",
                          true,
                          "Calibration updated and saved",
-                         true);
+                         true,
+                         false,
+                         0,
+                         client_num);
             } else {
                 send_ack(source,
                          "set_calibration",
                          true,
                          "Calibration updated (not saved)",
-                         true);
+                         true,
+                         false,
+                         0,
+                         client_num);
             }
             return;
         }
 
         case thrust_core::CommandType::Tare: {
             if (g_pending_op.kind != PendingOpKind::None) {
-                send_ack(source, "tare", false, "Another operation is already in progress");
+                send_ack(source, "tare", false, "Another operation is already in progress", false, false, 0, client_num);
                 return;
             }
             g_pending_op = PendingOp{};
             g_pending_op.kind = PendingOpKind::Tare;
             g_pending_op.source = source;
+            g_pending_op.client_num = client_num;
             g_pending_op.target_samples = cmd.samples;
             g_pending_op.started_ms = millis();
             g_pending_op.timeout_ms = CALIBRATION_TIMEOUT_MS;
@@ -249,12 +277,13 @@ void handle_command_json(const char* json, size_t len, Transport source) {
 
         case thrust_core::CommandType::Calibrate: {
             if (g_pending_op.kind != PendingOpKind::None) {
-                send_ack(source, "calibrate", false, "Another operation is already in progress");
+                send_ack(source, "calibrate", false, "Another operation is already in progress", false, false, 0, client_num);
                 return;
             }
             g_pending_op = PendingOp{};
             g_pending_op.kind = PendingOpKind::Calibrate;
             g_pending_op.source = source;
+            g_pending_op.client_num = client_num;
             g_pending_op.target_samples = cmd.samples;
             g_pending_op.known_weight_g = cmd.known_weight_g;
             g_pending_op.started_ms = millis();
@@ -266,7 +295,7 @@ void handle_command_json(const char* json, size_t len, Transport source) {
         default: {
             const char* cmd_name = cmd.raw_cmd.empty() ? "unknown" : cmd.raw_cmd.c_str();
             const char* err_msg = cmd.error.empty() ? "Invalid command" : cmd.error.c_str();
-            send_ack(source, cmd_name, false, err_msg);
+            send_ack(source, cmd_name, false, err_msg, false, false, 0, client_num);
             return;
         }
     }
@@ -421,16 +450,71 @@ void on_ws_event(WStype_t type, uint8_t* payload, size_t length) {
     }
 }
 
-void setup_wifi() {
-    if (!is_wifi_configured()) {
-        g_wifi_state = WifiState::Disabled;
-        WiFi.persistent(false);
-        WiFi.mode(WIFI_OFF);
-        return;
+void on_ws_server_event(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
+    switch (type) {
+        case WStype_CONNECTED:
+            send_status(Transport::WifiAp, num);
+            break;
+
+        case WStype_TEXT:
+            if (payload != nullptr && length > 0) {
+                handle_command_json(reinterpret_cast<const char*>(payload),
+                                    length,
+                                    Transport::WifiAp,
+                                    num);
+            }
+            break;
+
+        default:
+            break;
     }
+}
+
+void start_softap() {
+    const bool use_wpa2 = thrust_core::softap_has_valid_wpa2_password(SOFTAP_PASSWORD);
+    const bool ap_ok = use_wpa2
+        ? WiFi.softAP(SOFTAP_SSID, SOFTAP_PASSWORD)
+        : WiFi.softAP(SOFTAP_SSID);
+    if (ap_ok) {
+        g_ws_server.begin();
+        g_ws_server.onEvent(on_ws_server_event);
+        g_softap_active = true;
+    } else {
+        g_softap_active = false;
+    }
+}
+
+void setup_wifi() {
+    const char* sta_ssid = ENABLE_WIFI_STREAM ? kWifiSsid : "";
+    const thrust_core::WifiModePolicy policy =
+        thrust_core::SelectWifiModePolicy(ENABLE_SOFTAP, sta_ssid, SOFTAP_PASSWORD);
 
     WiFi.persistent(false);
-    WiFi.mode(WIFI_STA);
+
+    switch (policy) {
+        case thrust_core::WifiModePolicy::Off:
+            g_wifi_state = WifiState::Disabled;
+            g_softap_active = false;
+            WiFi.mode(WIFI_OFF);
+            return;
+
+        case thrust_core::WifiModePolicy::ApOnly:
+            g_wifi_state = WifiState::Disabled;
+            WiFi.mode(WIFI_AP);
+            start_softap();
+            return;
+
+        case thrust_core::WifiModePolicy::StaOnly:
+            g_softap_active = false;
+            WiFi.mode(WIFI_STA);
+            break;
+
+        case thrust_core::WifiModePolicy::ApAndSta:
+            WiFi.mode(WIFI_AP_STA);
+            start_softap();
+            break;
+    }
+
     WiFi.setAutoReconnect(true);
     WiFi.hostname(kDeviceId);
     WiFi.begin(kWifiSsid, kWifiPassword);
@@ -492,7 +576,7 @@ void finalize_pending_op() {
 
     if (op.collected == 0) {
         const char* cmd_name = (op.kind == PendingOpKind::Tare) ? "tare" : "calibrate";
-        send_ack(op.source, cmd_name, false, "No HX711 samples collected", true);
+        send_ack(op.source, cmd_name, false, "No HX711 samples collected", true, false, 0, op.client_num);
         return;
     }
 
@@ -506,10 +590,13 @@ void finalize_pending_op() {
                      "tare",
                      false,
                      "Tare applied in RAM, but EEPROM commit failed",
-                     true);
+                     true,
+                     false,
+                     0,
+                     op.client_num);
             return;
         }
-        send_ack(op.source, "tare", true, "Tare completed", true);
+        send_ack(op.source, "tare", true, "Tare completed", true, false, 0, op.client_num);
         return;
     }
 
@@ -519,7 +606,10 @@ void finalize_pending_op() {
                      "calibrate",
                      false,
                      "Calibration failed: invalid weight or mean_raw equals offset",
-                     true);
+                     true,
+                     false,
+                     0,
+                     op.client_num);
             return;
         }
         if (!save_calibration_to_eeprom()) {
@@ -527,10 +617,13 @@ void finalize_pending_op() {
                      "calibrate",
                      false,
                      "Calibration applied in RAM, but EEPROM commit failed",
-                     true);
+                     true,
+                     false,
+                     0,
+                     op.client_num);
             return;
         }
-        send_ack(op.source, "calibrate", true, "Calibration completed", true);
+        send_ack(op.source, "calibrate", true, "Calibration completed", true, false, 0, op.client_num);
     }
 }
 
@@ -542,7 +635,7 @@ void service_pending_op_timeout(uint32_t now_ms) {
         const PendingOp op = g_pending_op;
         g_pending_op = PendingOp{};
         const char* cmd_name = (op.kind == PendingOpKind::Tare) ? "tare" : "calibrate";
-        send_ack(op.source, cmd_name, false, "HX711 timeout waiting for samples", true);
+        send_ack(op.source, cmd_name, false, "HX711 timeout waiting for samples", true, false, 0, op.client_num);
     }
 }
 
@@ -594,6 +687,10 @@ void poll_hx711(uint32_t now_ms) {
     } else if (ENABLE_HTTP_FALLBACK && is_backend_configured() && g_wifi_state == WifiState::Connected) {
         enqueue_http_sample(sample);
     }
+
+    if (g_softap_active && g_ws_server.connectedClients() > 0) {
+        g_ws_server.broadcastTXT(g_tx_buf, len);
+    }
 }
 
 }  // namespace
@@ -617,6 +714,9 @@ void loop() {
 
     poll_serial_commands();
     poll_wifi_and_ws(now_ms);
+    if (g_softap_active) {
+        g_ws_server.loop();
+    }
     poll_hx711(now_ms);
     service_pending_op_timeout(now_ms);
     flush_http_queue(now_ms);

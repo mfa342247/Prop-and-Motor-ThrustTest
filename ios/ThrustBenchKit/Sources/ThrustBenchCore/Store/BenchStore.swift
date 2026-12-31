@@ -16,7 +16,7 @@ public final class BenchStore {
     public var remoteSerialPort: String? = nil
 
     public var hubStatus: HubStatus = HubStatus()
-    public var directEspUrl: String = "ws://192.168.4.1/ws/device"
+    public var directEspUrl: String = RigSettingsCopy.defaultBoardWifiUrl
     public var directEspConnected: Bool = false
     public var simulatorStatus: SimulatorStatus = SimulatorStatus()
 
@@ -112,7 +112,7 @@ public final class BenchStore {
         let trimmed = remoteUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             remoteError = "Backend URL is required"
-            showBanner("Enter a valid Remote FastAPI URL.")
+            showBanner("Enter a valid computer address.")
             return
         }
         remoteUrl = trimmed
@@ -175,7 +175,7 @@ public final class BenchStore {
         } catch {
             remoteConnected = false
             remoteError = error.localizedDescription
-            showBanner("Remote backend connection failed: \(error.localizedDescription)")
+            showBanner("Could not reach computer: \(error.localizedDescription)")
         }
     }
 
@@ -190,7 +190,7 @@ public final class BenchStore {
 
     public func refreshRemoteSerialPorts() async {
         guard let client = remoteClient else {
-            showBanner("Connect to Remote FastAPI first.")
+            showBanner("Connect to your computer first.")
             return
         }
         do {
@@ -202,7 +202,7 @@ public final class BenchStore {
 
     public func connectRemoteSerial(port: String, baud: Int = 115200) async {
         guard let client = remoteClient else {
-            showBanner("Connect to Remote FastAPI first.")
+            showBanner("Connect to your computer first.")
             return
         }
         busy = true
@@ -246,9 +246,9 @@ public final class BenchStore {
                 lastError: nil
             )
             if urls.isEmpty {
-                showBanner("Wi-Fi hub listening on port \(boundPort) (no active Wi-Fi/Hotspot IP found).")
+                showBanner("Home Wi-Fi / Hotspot listening on port \(boundPort) (join Wi-Fi or enable Hotspot to see address).")
             } else {
-                showBanner("Wi-Fi hub listening at \(urls[0])")
+                showBanner("Home Wi-Fi / Hotspot listening at \(urls[0])")
             }
         } catch {
             hubStatus = HubStatus(
@@ -258,7 +258,7 @@ public final class BenchStore {
                 connectedDeviceCount: 0,
                 lastError: error.localizedDescription
             )
-            showBanner("Failed to start Wi-Fi hub: \(error.localizedDescription)")
+            showBanner("Could not start Home Wi-Fi / Hotspot listener: \(error.localizedDescription)")
         }
     }
 
@@ -281,7 +281,7 @@ public final class BenchStore {
             directEspConnected = true
         } catch {
             directEspConnected = false
-            showBanner("Direct ESP WS failed: \(error.localizedDescription)")
+            showBanner("Board's Wi-Fi connection failed: \(error.localizedDescription)")
         }
     }
 
@@ -295,7 +295,7 @@ public final class BenchStore {
     public func startSimulator(profile: SimulatorProfile = .stepSweep, peakThrustG: Double = 1400.0) async {
         if connectionMode == .remoteBackend {
             guard let client = remoteClient else {
-                showBanner("Connect to Remote FastAPI first.")
+                showBanner("Connect to your computer first.")
                 return
             }
             busy = true
@@ -354,7 +354,7 @@ public final class BenchStore {
 
         if connectionMode == .remoteBackend {
             guard let client = remoteClient else {
-                showBanner("Connect to Remote FastAPI first.")
+                showBanner("Connect to your computer first.")
                 return
             }
             do {
@@ -410,7 +410,7 @@ public final class BenchStore {
 
         if connectionMode == .remoteBackend {
             guard let client = remoteClient else {
-                showBanner("Connect to Remote FastAPI first.")
+                showBanner("Connect to your computer first.")
                 return
             }
             do {
@@ -431,7 +431,7 @@ public final class BenchStore {
                 }
                 handled = true
             } catch {
-                showBanner("Wi-Fi hub calibration failed: \(error.localizedDescription)")
+                showBanner("Home Wi-Fi / Hotspot calibration failed: \(error.localizedDescription)")
                 return
             }
         }
@@ -441,7 +441,7 @@ public final class BenchStore {
                 showBanner(ack.ok ? "Calibration completed." : ack.message)
                 handled = true
             } catch {
-                showBanner("Direct ESP calibration failed: \(error.localizedDescription)")
+                showBanner("Board's Wi-Fi calibration failed: \(error.localizedDescription)")
                 return
             }
         }
@@ -467,7 +467,7 @@ public final class BenchStore {
 
         if connectionMode == .remoteBackend {
             guard let client = remoteClient else {
-                showBanner("Connect to Remote FastAPI first.")
+                showBanner("Connect to your computer first.")
                 return
             }
             do {
@@ -544,7 +544,7 @@ public final class BenchStore {
 
         if connectionMode == .remoteBackend {
             guard let client = remoteClient else {
-                showBanner("Connect to Remote FastAPI first.")
+                showBanner("Connect to your computer first.")
                 return
             }
             do {
@@ -785,7 +785,7 @@ public final class BenchStore {
             await MainActor.run {
                 self?.directEspConnected = connected
                 if let errorMessage, !connected {
-                    self?.showBanner("Direct ESP disconnected: \(errorMessage)")
+                    self?.showBanner("Board's Wi-Fi disconnected: \(errorMessage)")
                 }
             }
         }

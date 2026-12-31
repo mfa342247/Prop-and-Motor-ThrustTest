@@ -4,12 +4,19 @@ import UniformTypeIdentifiers
 
 public struct RunsCompareTabView: View {
     @Bindable public var store: BenchStore
+    public let onOpenOnBench: () -> Void
 
     @State private var isFileImporterPresented = false
     @State private var importError: String?
 
-    public init(store: BenchStore) {
+    public init(store: BenchStore, onOpenOnBench: @escaping () -> Void = {}) {
         self.store = store
+        self.onOpenOnBench = onOpenOnBench
+    }
+
+    public func openLiveOnBench() {
+        store.selectLive()
+        onOpenOnBench()
     }
 
     public var body: some View {
@@ -21,7 +28,7 @@ public struct RunsCompareTabView: View {
 
                 Section {
                     Button {
-                        store.selectLive()
+                        openLiveOnBench()
                     } label: {
                         HStack {
                             Label("Live Telemetry Stream", systemImage: "dot.radiowaves.left.and.right")
@@ -64,7 +71,7 @@ public struct RunsCompareTabView: View {
             #endif
             .navigationTitle("Runs")
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -101,22 +108,33 @@ public struct RunsCompareTabView: View {
                 HStack {
                     Text("Comparing against \(comparisonDoc.run.name)")
                         .font(.subheadline.weight(.semibold))
-                    Spacer()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 6)
                     Button("Clear") {
                         store.compareSourceId = nil
                         store.comparisonDocument = nil
                     }
                     .font(.subheadline)
-                    .frame(minHeight: 44)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 34)
                 }
 
-                HStack(spacing: 16) {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(minimum: 0), spacing: 8),
+                        GridItem(.flexible(minimum: 0), spacing: 8),
+                        GridItem(.flexible(minimum: 0), spacing: 8),
+                    ],
+                    alignment: .leading,
+                    spacing: 6
+                ) {
                     deltaMetric(
                         title: "Δ Peak",
                         value: formattedThrustDelta(store.stats.peakThrustG - compStats.peakThrustG)
                     )
                     deltaMetric(
-                        title: "Δ Mean",
+                        title: "Δ Avg",
                         value: formattedThrustDelta(store.stats.avgThrustG - compStats.avgThrustG)
                     )
                     deltaMetric(
@@ -136,10 +154,14 @@ public struct RunsCompareTabView: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func savedRunRow(run: RunMetadata) -> some View {
@@ -148,24 +170,25 @@ public struct RunsCompareTabView: View {
         let isSelected = store.selectedSourceId == sourceKey
         let isCompared = store.compareSourceId == sourceKey
 
-        return Button {
-            if let id = run.id {
-                Task { await store.selectRun(id: id) }
-            }
-        } label: {
-            HStack(spacing: 10) {
+        return HStack(spacing: 8) {
+            Button {
+                if let id = run.id {
+                    Task {
+                        await store.selectRun(id: id)
+                        onOpenOnBench()
+                    }
+                }
+            } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(run.name)
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if isCompared {
-                            Text("Compare")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.secondary.opacity(0.18), in: Capsule())
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
                         }
                     }
 
@@ -178,7 +201,7 @@ public struct RunsCompareTabView: View {
                             .lineLimit(1)
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text("Peak \(UnitsAndStats.formatThrust(run.peakThrustG, unit: store.thrustUnit))")
                         Text(UnitsAndStats.formatImpulse(run.totalImpulseNs, unit: store.thrustUnit))
                         Text(UnitsAndStats.formatTime(run.durationS, unit: store.timeUnit))
@@ -186,19 +209,19 @@ public struct RunsCompareTabView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
+            if let id = run.id {
+                comparePillButton(isCompared: isCompared) {
+                    Task { await store.toggleCompareRun(id: id) }
                 }
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if let id = run.id {
                 Button {
@@ -224,27 +247,26 @@ public struct RunsCompareTabView: View {
         let isSelected = store.selectedSourceId == doc.sourceId
         let isCompared = store.compareSourceId == doc.sourceId
 
-        return Button {
-            store.selectFile(sourceId: doc.sourceId)
-        } label: {
-            HStack(spacing: 10) {
+        return HStack(spacing: 8) {
+            Button {
+                store.selectFile(sourceId: doc.sourceId)
+                onOpenOnBench()
+            } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(doc.fileName ?? doc.run.name)
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if isCompared {
-                            Text("Compare")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.secondary.opacity(0.18), in: Capsule())
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
                         }
                     }
 
                     let fileStats = UnitsAndStats.computeRunStats(doc.samples)
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text("Peak \(UnitsAndStats.formatThrust(fileStats.peakThrustG, unit: store.thrustUnit))")
                         Text(UnitsAndStats.formatImpulse(fileStats.totalImpulseNs, unit: store.thrustUnit))
                         Text("\(doc.samples.count) pts")
@@ -252,19 +274,17 @@ public struct RunsCompareTabView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
-
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
-                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            comparePillButton(isCompared: isCompared) {
+                store.toggleCompareFile(sourceId: doc.sourceId)
+            }
         }
-        .buttonStyle(.plain)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button {
                 store.toggleCompareFile(sourceId: doc.sourceId)
@@ -280,6 +300,23 @@ public struct RunsCompareTabView: View {
                 Label("Close", systemImage: "xmark.circle")
             }
         }
+    }
+
+    private func comparePillButton(isCompared: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(isCompared ? "Comparing" : "Compare")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isCompared ? Color.white : Color.accentColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    isCompared ? Color.accentColor : Color.accentColor.opacity(0.14),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.borderless)
+        .frame(minHeight: 34)
+        .accessibilityLabel(isCompared ? "Stop comparing" : "Compare run")
     }
 
     private func formattedThrustDelta(_ deltaG: Double) -> String {

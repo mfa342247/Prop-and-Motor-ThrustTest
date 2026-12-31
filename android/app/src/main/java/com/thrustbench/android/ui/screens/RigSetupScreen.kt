@@ -63,6 +63,30 @@ import com.thrustbench.android.ui.theme.ThrustTelemetryStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+object RigSetupCopy {
+    const val MODE_DIRECT_TO_BOARD = "Direct to Board"
+    const val MODE_VIA_COMPUTER = "Via Computer"
+
+    const val SOFTAP_CARD_TITLE = "Board's Wi-Fi (Easiest wireless)"
+    const val SOFTAP_INSTRUCTIONS =
+        "1. Join the ThrustBench-Rig Wi-Fi network in your phone's Wi-Fi settings. 2. Tap Connect to Board."
+    const val SOFTAP_DEFAULT_URL = "ws://192.168.4.1:81/ws/device"
+    const val SOFTAP_URL_LABEL = "Board Wi-Fi address"
+    const val SOFTAP_CONNECT_BUTTON = "Connect to Board"
+    const val SOFTAP_DISCONNECT_BUTTON = "Disconnect"
+
+    const val USB_SECTION_TITLE = "USB Cable (USB-OTG)"
+    const val USB_DESCRIPTION = "Plug your phone into the board using a USB-OTG cable."
+
+    const val HOTSPOT_SECTION_TITLE = "Phone Hotspot / Home Wi-Fi Receiver"
+    const val HOTSPOT_DESCRIPTION =
+        "Have the board connect to your phone's hotspot or home Wi-Fi (ws://<phone-ip>:8000/ws/device)."
+
+    const val VIA_COMPUTER_TITLE = "Via Computer"
+    const val VIA_COMPUTER_DESCRIPTION =
+        "Connect to the Thrust Bench app running on your Mac or PC on the same Wi-Fi."
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RigSetupScreen(
@@ -91,7 +115,7 @@ fun RigSetupScreen(
     val semanticColors = LocalThrustSemanticColors.current
 
     var directWsUrlInput by rememberSaveable(uiState.directEspWsUrl) {
-        mutableStateOf(uiState.directEspWsUrl.ifBlank { "ws://192.168.4.1/ws" })
+        mutableStateOf(uiState.directEspWsUrl.ifBlank { RigSetupCopy.SOFTAP_DEFAULT_URL })
     }
     var knownWeightInput by rememberSaveable { mutableStateOf("500") }
     var profileNameInput by rememberSaveable { mutableStateOf("") }
@@ -113,8 +137,8 @@ fun RigSetupScreen(
         // Connection Mode Segmented Button
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             val modes = listOf(
-                ConnectionMode.STANDALONE to "Standalone Phone",
-                ConnectionMode.REMOTE_BACKEND to "Remote FastAPI",
+                ConnectionMode.STANDALONE to RigSetupCopy.MODE_DIRECT_TO_BOARD,
+                ConnectionMode.REMOTE_BACKEND to RigSetupCopy.MODE_VIA_COMPUTER,
             )
             modes.forEachIndexed { index, (mode, label) ->
                 SegmentedButton(
@@ -129,8 +153,55 @@ fun RigSetupScreen(
         }
 
         if (uiState.connectionMode == ConnectionMode.STANDALONE) {
-            // USB-OTG Serial Section
-            SectionSurface(title = "USB-OTG serial") {
+            // Board's Wi-Fi (SoftAP) — Prominent 1-tap card
+            SectionSurface(title = RigSetupCopy.SOFTAP_CARD_TITLE) {
+                Text(
+                    text = RigSetupCopy.SOFTAP_INSTRUCTIONS,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                OutlinedTextField(
+                    value = directWsUrlInput,
+                    onValueChange = { directWsUrlInput = it },
+                    label = { Text(RigSetupCopy.SOFTAP_URL_LABEL) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (uiState.directEspWsConnected) {
+                    Text(
+                        text = "Connected to board",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semanticColors.taredGreen,
+                    )
+                    OutlinedButton(
+                        onClick = onDisconnectDirectEspWs,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(RigSetupCopy.SOFTAP_DISCONNECT_BUTTON)
+                    }
+                } else {
+                    Button(
+                        onClick = { onConnectDirectEspWs(directWsUrlInput.trim()) },
+                        enabled = directWsUrlInput.isNotBlank() && !uiState.busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(RigSetupCopy.SOFTAP_CONNECT_BUTTON)
+                    }
+                }
+            }
+
+            // USB Cable (USB-OTG) Section
+            SectionSurface(title = RigSetupCopy.USB_SECTION_TITLE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +211,7 @@ fun RigSetupScreen(
                         text = if (uiState.usbConnectedDeviceName != null) {
                             "Connected: ${uiState.usbConnectedDeviceName}"
                         } else {
-                            "115200 baud 8N1 (CP210x, CH340, FTDI)"
+                            RigSetupCopy.USB_DESCRIPTION
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (uiState.usbConnectedDeviceName != null) {
@@ -176,7 +247,7 @@ fun RigSetupScreen(
 
                 if (uiState.usbDevices.isEmpty()) {
                     Text(
-                        text = "No USB-OTG serial adapters detected.",
+                        text = "No USB-OTG cable or adapter detected.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -217,8 +288,8 @@ fun RigSetupScreen(
                 }
             }
 
-            // Standalone Wi-Fi Hub + Direct ESP WS
-            SectionSurface(title = "Phone Wi-Fi hub & Direct ESP") {
+            // Phone Hotspot / Home Wi-Fi Receiver
+            SectionSurface(title = RigSetupCopy.HOTSPOT_SECTION_TITLE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -229,15 +300,10 @@ fun RigSetupScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "Standalone Wi-Fi Hub",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
                             text = if (uiState.hubStatus.running) {
                                 "Listening on port ${uiState.hubStatus.port} (${uiState.hubStatus.connectedDeviceCount} connected)"
                             } else {
-                                "Accepts ESP8266 connections on ws://<phone-ip>:8000/ws/device"
+                                RigSetupCopy.HOTSPOT_DESCRIPTION
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -288,54 +354,20 @@ fun RigSetupScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                OutlinedTextField(
-                    value = directWsUrlInput,
-                    onValueChange = { directWsUrlInput = it },
-                    label = { Text("Direct ESP WebSocket URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (uiState.directEspWsConnected) {
-                        OutlinedButton(
-                            onClick = onDisconnectDirectEspWs,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Disconnect Direct ESP")
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = { onConnectDirectEspWs(directWsUrlInput.trim()) },
-                            enabled = directWsUrlInput.isNotBlank() && !uiState.busy,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Connect Direct ESP")
-                        }
-                    }
-                }
             }
         } else {
-            // Remote FastAPI Backend Section
-            SectionSurface(title = "Remote FastAPI backend") {
+            // Via Computer Section
+            SectionSurface(title = RigSetupCopy.VIA_COMPUTER_TITLE) {
+                Text(
+                    text = RigSetupCopy.VIA_COMPUTER_DESCRIPTION,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 OutlinedTextField(
                     value = uiState.remoteUrl,
                     onValueChange = onSetRemoteUrl,
-                    label = { Text("Server URL") },
+                    label = { Text("Computer address") },
                     placeholder = { Text("http://192.168.1.100:8000") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -347,7 +379,7 @@ fun RigSetupScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (uiState.backendConnected) "Connected to FastAPI" else "Disconnected",
+                        text = if (uiState.backendConnected) "Connected to computer" else "Disconnected",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (uiState.backendConnected) {
                             semanticColors.taredGreen

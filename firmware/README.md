@@ -19,7 +19,8 @@ Override via build flags (`-DHX711_DOUT_PIN=... -DHX711_SCK_PIN=...`) or by copy
 
 Copy `include/config.local.h.example` to `include/config.local.h` to configure:
 - `DEVICE_ID` (default `"esp8266-thrust-01"`)
-- `WIFI_SSID`, `WIFI_PASSWORD` (leave empty for USB Serial-only mode)
+- `WIFI_SSID`, `WIFI_PASSWORD` (leave empty for USB Serial / SoftAP-only mode)
+- `ENABLE_SOFTAP` (default `true`), `SOFTAP_SSID` (default `"ThrustBench-Rig"`), `SOFTAP_PASSWORD` (default `""` open AP; `>= 8` chars for WPA2), `SOFTAP_WS_PORT` (default `81`)
 - `BACKEND_HOST`, `BACKEND_PORT` (default `8000`)
 - `BACKEND_WS_PATH` (default `"/ws/device"`)
 - `BACKEND_HTTP_INGEST_PATH` (default `"/api/v1/ingest"`)
@@ -50,4 +51,4 @@ pio run -e nodemcuv2 -t upload && pio device monitor -b 115200
   - `ThrustCalibrator` (`G0 = 9.80665`, zero-division guards, negative scale factor supported for inverted mounting)
   - `RateEstimator` (wrap-safe `uint32_t` sliding-window sample rate estimator in Hz)
   - `ArduinoJson` v7 serializers (`sample`, `status`, `ack`, HTTP ingest batch) and command parser (`tare`, `calibrate`, `set_calibration`, `get_status`, `ping`)
-- `src/main.cpp`: Non-blocking `loop()` supporting simultaneous USB Serial (`115200` baud, `\n`-delimited JSON lines) and Wi-Fi WebSocket (`WS /ws/device`) streaming, HTTP batch ingest fallback (`POST /api/v1/ingest`) when Wi-Fi is connected but WebSocket is down, WDT-safe non-blocking `tare`/`calibrate` accumulator with HX711 timeout, and CRC32-validated EEPROM persistence.
+- `src/main.cpp`: Non-blocking `loop()` supporting simultaneous USB Serial (`115200` baud, `\n`-delimited JSON lines), Wi-Fi STA WebSocket (`WS /ws/device`) + HTTP batch ingest fallback (`POST /api/v1/ingest`), and ESP8266 SoftAP ("Board's own Wi-Fi" `ThrustBench-Rig`, IP `192.168.4.1`, WebSocket server `ws://192.168.4.1:81/ws/device`), WDT-safe non-blocking `tare`/`calibrate` accumulator with HX711 timeout, and CRC32-validated EEPROM persistence.

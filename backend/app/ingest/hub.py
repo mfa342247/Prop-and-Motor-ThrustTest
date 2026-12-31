@@ -22,6 +22,7 @@ from ..protocol import (
     DeviceSampleMsg,
     DeviceState,
     DeviceStatusMsg,
+    EspApStatusResponse,
     HttpIngestBatchRequest,
     HttpIngestBatchResponse,
     LiveGraphPoint,
@@ -34,6 +35,7 @@ from ..protocol import (
     SourcesStatusResponse,
     SystemStatusResponse,
 )
+from .esp_ws_worker import DEFAULT_ESP_AP_URL, EspWsWorker
 from .serial_worker import SerialWorker, list_serial_ports
 from .simulator import ThrustSimulator
 
@@ -54,8 +56,11 @@ class _PendingAck:
             return True
         if ack.device_id in self.targets:
             return True
-        # Allow matching an unidentified WS slot or serial port target when device_id wasn't known at send time.
-        return any(t.startswith("ws-pending-") or t.startswith("serial:") for t in self.targets)
+        # Allow matching an unidentified WS slot, serial port, or ESP SoftAP target when device_id wasn't known at send time.
+        return any(
+            t.startswith("ws-pending-") or t.startswith("serial:") or t.startswith("esp-ap:")
+            for t in self.targets
+        )
 
     def record(self, ack: DeviceAckMsg) -> None:
         self.acks.append(ack)
@@ -86,9 +91,11 @@ class ThrustHub:
         # Command ack waiters
         self._pending_acks: list[_PendingAck] = []
 
-        # Serial & Simulator sources
+        # Serial, ESP SoftAP & Simulator sources
         self._serial_worker: SerialWorker | None = None
         self._serial_device_id: str | None = None
+        self._esp_ap_worker: EspWsWorker | None = None
+        self._esp_ap_device_id: str | None = None
         self.simulator = ThrustSimulator(
             on_sample=lambda msg: self.ingest_device_message(msg, transport="simulator"),
             on_status=lambda msg: self.ingest_device_message(msg, transport="simulator"),
@@ -108,6 +115,7 @@ class ThrustHub:
     async def shutdown(self) -> None:
         await self.simulator.stop()
         await self.disconnect_serial()
+        await self.disconnect_esp_ap()
         for ws in list(self._live_clients):
             try:
                 await ws.close()
@@ -138,6 +146,8 @@ class ThrustHub:
                 ids.add(key)
         if self._serial_worker is not None and self._serial_worker.is_connected and not self._serial_device_id:
             ids.add(f"serial:{self._serial_worker.port}")
+        if self._esp_ap_worker is not None and self._esp_ap_worker.is_connected and not self._esp_ap_device_id:
+            ids.add(f"esp-ap:{self._esp_ap_worker.url}")
         return len(ids)
 
     def sources_status(self) -> SourcesStatusResponse:
@@ -146,10 +156,16 @@ class ThrustHub:
             if self._serial_worker is not None
             else SerialStatusResponse(connected=False)
         )
+        esp_ap_status = (
+            self._esp_ap_worker.status()
+            if self._esp_ap_worker is not None
+            else EspApStatusResponse(connected=False)
+        )
         return SourcesStatusResponse(
             ws_devices=sorted(self._ws_by_device.keys()),
             serial=serial_status,
             simulator=self.simulator.status(),
+            esp_ap=esp_ap_status,
         )
 
     def system_status(self) -> SystemStatusResponse:
@@ -319,6 +335,17 @@ class ThrustHub:
                     waiter.targets.discard(placeholder)
                     waiter.targets.add(device_id)
 
+    def _identify_esp_ap_device(self, device_id: str) -> None:
+        if self._esp_ap_worker is None:
+            return
+        placeholder = f"esp-ap:{self._esp_ap_worker.url}"
+        if self._esp_ap_device_id != device_id:
+            self._esp_ap_device_id = device_id
+            for waiter in self._pending_acks:
+                if placeholder in waiter.targets:
+                    waiter.targets.discard(placeholder)
+                    waiter.targets.add(device_id)
+
     async def ingest_device_message(
         self,
         raw_msg: dict[str, Any],
@@ -336,6 +363,8 @@ class ThrustHub:
                 self._identify_device_ws(ws, sample.device_id)
             if transport == "serial":
                 self._identify_serial_device(sample.device_id)
+            elif transport == "wifi_ap":
+                self._identify_esp_ap_device(sample.device_id)
             await self._handle_sample(sample, transport=transport)
             return
 
@@ -349,6 +378,8 @@ class ThrustHub:
                 self._identify_device_ws(ws, status.device_id)
             if transport == "serial":
                 self._identify_serial_device(status.device_id)
+            elif transport == "wifi_ap":
+                self._identify_esp_ap_device(status.device_id)
             await self._handle_status(status, transport=transport)
             return
 
@@ -362,6 +393,8 @@ class ThrustHub:
                 self._identify_device_ws(ws, ack.device_id)
             if transport == "serial":
                 self._identify_serial_device(ack.device_id)
+            elif transport == "wifi_ap":
+                self._identify_esp_ap_device(ack.device_id)
             await self._handle_ack(ack, transport=transport)
             return
 
@@ -581,9 +614,19 @@ class ThrustHub:
             if device_id is None or device_id == self.simulator.device_id:
                 send_sim = True
 
+        send_esp_ap = False
+        esp_ap_target_id: str | None = None
+        if self._esp_ap_worker is not None and self._esp_ap_worker.is_connected:
+            esp_ap_id = self._esp_ap_device_id or f"esp-ap:{self._esp_ap_worker.url}"
+            if device_id is None or device_id == esp_ap_id:
+                send_esp_ap = True
+                esp_ap_target_id = esp_ap_id
+
         sent_to: list[str] = [k for k, _ in ws_targets]
         if send_serial and serial_target_id is not None:
             sent_to.append(serial_target_id)
+        if send_esp_ap and esp_ap_target_id is not None:
+            sent_to.append(esp_ap_target_id)
         if send_sim:
             sent_to.append(self.simulator.device_id)
 
@@ -618,6 +661,12 @@ class ThrustHub:
                     failed_targets.append(serial_target_id)
                     if waiter is not None:
                         waiter.targets.discard(serial_target_id)
+
+            if send_esp_ap and self._esp_ap_worker is not None and esp_ap_target_id is not None:
+                if not await self._esp_ap_worker.send_json(command):
+                    failed_targets.append(esp_ap_target_id)
+                    if waiter is not None:
+                        waiter.targets.discard(esp_ap_target_id)
 
             if send_sim:
                 await self.simulator.handle_command(command)
@@ -741,6 +790,69 @@ class ThrustHub:
                 "event": "source_changed",
                 "device_id": None,
                 "payload": {"serial": status.model_dump()},
+            }
+        )
+        return status
+
+    async def connect_esp_ap(self, url: str = DEFAULT_ESP_AP_URL) -> EspApStatusResponse:
+        await self.disconnect_esp_ap()
+        worker = EspWsWorker(
+            url=url,
+            on_message=lambda msg: self.ingest_device_message(msg, transport="wifi_ap"),
+            on_disconnect=self._on_esp_ap_disconnect,
+        )
+        await worker.start()
+        self._esp_ap_worker = worker
+        self._esp_ap_device_id = None
+        status = worker.status()
+        await self.broadcast(
+            {
+                "type": "device_event",
+                "event": "source_changed",
+                "device_id": None,
+                "payload": {"esp_ap": status.model_dump()},
+            }
+        )
+        return status
+
+    async def _on_esp_ap_disconnect(self, reason: str) -> None:
+        logger.info("ESP SoftAP WS disconnected: %s", reason)
+        if self._esp_ap_device_id and self._esp_ap_device_id in self._devices:
+            self._devices[self._esp_ap_device_id].connected = False
+            await self.broadcast(
+                {
+                    "type": "device_event",
+                    "event": "disconnected",
+                    "device_id": self._esp_ap_device_id,
+                    "payload": self._devices[self._esp_ap_device_id].model_dump(),
+                }
+            )
+        self._esp_ap_device_id = None
+
+    async def disconnect_esp_ap(self) -> EspApStatusResponse:
+        worker = self._esp_ap_worker
+        prev_url = worker.url if worker is not None else DEFAULT_ESP_AP_URL
+        self._esp_ap_worker = None
+        if worker is not None:
+            await worker.stop()
+        if self._esp_ap_device_id and self._esp_ap_device_id in self._devices:
+            self._devices[self._esp_ap_device_id].connected = False
+            await self.broadcast(
+                {
+                    "type": "device_event",
+                    "event": "disconnected",
+                    "device_id": self._esp_ap_device_id,
+                    "payload": self._devices[self._esp_ap_device_id].model_dump(),
+                }
+            )
+        self._esp_ap_device_id = None
+        status = EspApStatusResponse(connected=False, url=prev_url)
+        await self.broadcast(
+            {
+                "type": "device_event",
+                "event": "source_changed",
+                "device_id": None,
+                "payload": {"esp_ap": status.model_dump()},
             }
         )
         return status

@@ -158,7 +158,7 @@ public struct ThrustCurveChartView: View {
                     }
                 }
             }
-            .frame(minHeight: 240)
+            .frame(minHeight: 160)
             .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)

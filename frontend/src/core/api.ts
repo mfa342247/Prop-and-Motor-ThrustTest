@@ -1,6 +1,7 @@
 import type {
   CalibrationProfile,
   DeviceCommandResponse,
+  EspApStatusResponse,
   LiveWsEvent,
   RunMetadata,
   SerialPortInfo,
@@ -9,6 +10,8 @@ import type {
   SystemStatusResponse,
   ThrustSample,
 } from './types';
+
+export const DEFAULT_ESP_AP_URL = 'ws://192.168.4.1:81/ws/device';
 
 export interface RunStartPayload {
   name?: string;
@@ -168,6 +171,19 @@ export class ThrustBackendClient {
 
   disconnectSerial(): Promise<SerialStatusResponse> {
     return this.requestJson<SerialStatusResponse>('/api/v1/sources/serial/disconnect', {
+      method: 'POST',
+    });
+  }
+
+  connectEspAp(url = DEFAULT_ESP_AP_URL): Promise<EspApStatusResponse> {
+    return this.requestJson<EspApStatusResponse>('/api/v1/sources/esp-ap/connect', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  }
+
+  disconnectEspAp(): Promise<EspApStatusResponse> {
+    return this.requestJson<EspApStatusResponse>('/api/v1/sources/esp-ap/disconnect', {
       method: 'POST',
     });
   }

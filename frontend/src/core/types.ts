@@ -99,10 +99,18 @@ export interface SimulatorStatusResponse {
   tared: boolean;
 }
 
+export interface EspApStatusResponse {
+  connected: boolean;
+  url: string;
+  device_id: string | null;
+  last_error: string | null;
+}
+
 export interface SourcesStatusResponse {
   ws_devices: string[];
   serial: SerialStatusResponse;
   simulator: SimulatorStatusResponse;
+  esp_ap?: EspApStatusResponse;
 }
 
 export interface CalibrationProfile {

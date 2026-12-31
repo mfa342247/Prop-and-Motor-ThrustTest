@@ -151,6 +151,7 @@ class HealthResponse(BaseModel):
     connected_devices: int
     serial_connected: bool
     simulator_running: bool
+    esp_ap_connected: bool = False
 
 
 class DeviceState(BaseModel):
@@ -381,10 +382,22 @@ class SimulatorStatusResponse(BaseModel):
     tared: bool
 
 
+class EspApConnectRequest(BaseModel):
+    url: str = Field(default="ws://192.168.4.1:81/ws/device", min_length=1)
+
+
+class EspApStatusResponse(BaseModel):
+    connected: bool = False
+    url: str = "ws://192.168.4.1:81/ws/device"
+    device_id: str | None = None
+    last_error: str | None = None
+
+
 class SourcesStatusResponse(BaseModel):
     ws_devices: list[str]
     serial: SerialStatusResponse
     simulator: SimulatorStatusResponse
+    esp_ap: EspApStatusResponse = Field(default_factory=EspApStatusResponse)
 
 
 class SystemStatusResponse(BaseModel):

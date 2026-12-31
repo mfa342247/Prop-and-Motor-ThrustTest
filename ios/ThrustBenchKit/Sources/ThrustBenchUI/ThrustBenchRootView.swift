@@ -51,7 +51,9 @@ public struct ThrustBenchRootView: View {
                 }
                 .tag(TabSelection.bench)
 
-            RunsCompareTabView(store: store)
+            RunsCompareTabView(store: store, onOpenOnBench: {
+                selectedTab = .bench
+            })
                 .tabItem {
                     Label("Runs", systemImage: "square.stack.3d.up.fill")
                 }

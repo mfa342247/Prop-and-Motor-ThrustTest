@@ -27,6 +27,7 @@ def test_health_and_initial_status(client: TestClient) -> None:
         "connected_devices": 0,
         "serial_connected": False,
         "simulator_running": False,
+        "esp_ap_connected": False,
     }
 
     st = client.get("/api/v1/status")

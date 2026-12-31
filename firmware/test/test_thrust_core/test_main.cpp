@@ -288,6 +288,59 @@ void test_serialize_status_json_wifi_and_serial() {
     TEST_ASSERT_TRUE(doc_serial["rssi"].isNull());
 }
 
+void test_serialize_status_json_wifi_ap() {
+    StatusMessage ap_status;
+    ap_status.device_id = "esp8266-thrust-01";
+    ap_status.fw_version = "1.0.0";
+    ap_status.offset = 838860;
+    ap_status.scale_factor = 420.5f;
+    ap_status.tared = true;
+    ap_status.hx711_ready = true;
+    ap_status.transport = "wifi_ap";
+    ap_status.has_rssi = false;
+
+    JsonDocument doc_ap;
+    TEST_ASSERT_FALSE(deserializeJson(doc_ap, serialize_status_json(ap_status)));
+    TEST_ASSERT_EQUAL_STRING("status", doc_ap["type"].as<const char*>());
+    TEST_ASSERT_EQUAL_STRING("wifi_ap", doc_ap["transport"].as<const char*>());
+    TEST_ASSERT_TRUE(doc_ap["rssi"].isNull());
+}
+
+// ---------------------------------------------------------------------------
+// Wi-Fi mode policy & SoftAP WPA2 password validation
+// ---------------------------------------------------------------------------
+void test_select_wifi_mode_policy() {
+    // Both disabled -> Off
+    TEST_ASSERT_EQUAL(WifiModePolicy::Off, SelectWifiModePolicy(false, "", ""));
+    TEST_ASSERT_EQUAL(WifiModePolicy::Off, SelectWifiModePolicy(false, nullptr, nullptr));
+
+    // SoftAP enabled, STA empty -> ApOnly
+    TEST_ASSERT_EQUAL(WifiModePolicy::ApOnly, SelectWifiModePolicy(true, "", ""));
+    TEST_ASSERT_EQUAL(WifiModePolicy::ApOnly, SelectWifiModePolicy(true, nullptr, "secret123"));
+    TEST_ASSERT_EQUAL(WifiModePolicy::ApOnly, SelectWifiModePolicy(true, "", "short"));
+
+    // SoftAP disabled, STA configured -> StaOnly
+    TEST_ASSERT_EQUAL(WifiModePolicy::StaOnly, SelectWifiModePolicy(false, "BenchWiFi", ""));
+
+    // Both enabled -> ApAndSta
+    TEST_ASSERT_EQUAL(WifiModePolicy::ApAndSta, SelectWifiModePolicy(true, "BenchWiFi", ""));
+    TEST_ASSERT_EQUAL(WifiModePolicy::ApAndSta, SelectWifiModePolicy(true, "BenchWiFi", "secret123"));
+}
+
+void test_softap_has_valid_wpa2_password() {
+    // Empty or null -> open AP (false)
+    TEST_ASSERT_FALSE(softap_has_valid_wpa2_password(nullptr));
+    TEST_ASSERT_FALSE(softap_has_valid_wpa2_password(""));
+
+    // 1..7 chars -> invalid WPA2 password, fallback to open AP (false)
+    TEST_ASSERT_FALSE(softap_has_valid_wpa2_password("a"));
+    TEST_ASSERT_FALSE(softap_has_valid_wpa2_password("1234567"));
+
+    // >= 8 chars -> valid WPA2 password (true)
+    TEST_ASSERT_TRUE(softap_has_valid_wpa2_password("12345678"));
+    TEST_ASSERT_TRUE(softap_has_valid_wpa2_password("thrustbench-pass"));
+}
+
 void test_serialize_ack_and_http_ingest_json() {
     AckMessage tare_ack;
     tare_ack.device_id = "esp8266-thrust-01";
@@ -420,6 +473,9 @@ int main(int, char**) {
     RUN_TEST(test_rate_estimator_10hz_80hz_and_wraparound);
     RUN_TEST(test_serialize_sample_json);
     RUN_TEST(test_serialize_status_json_wifi_and_serial);
+    RUN_TEST(test_serialize_status_json_wifi_ap);
+    RUN_TEST(test_select_wifi_mode_policy);
+    RUN_TEST(test_softap_has_valid_wpa2_password);
     RUN_TEST(test_serialize_ack_and_http_ingest_json);
     RUN_TEST(test_parse_all_five_commands);
     RUN_TEST(test_parse_invalid_commands);

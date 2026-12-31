@@ -12,6 +12,7 @@ public struct RigLinksTabView: View {
     @State private var knownWeightInput: String = "500"
     @State private var profileNameInput: String = ""
     @State private var copiedAddress: String?
+    @State private var showAdvancedBoardAddress: Bool = false
 
     public init(store: BenchStore) {
         self.store = store
@@ -23,23 +24,23 @@ public struct RigLinksTabView: View {
                 modeSection
 
                 if store.connectionMode == .standalone {
-                    standaloneHubSection
-                    directEspSection
+                    boardWifiSection
+                    homeWifiHotspotSection
                 } else {
-                    remoteBackendSection
-                    remoteSerialSection
+                    computerConnectionSection
+                    computerUsbSection
                 }
 
                 calibrationSection
                 calibrationProfilesSection
-                simulatorSection
+                practiceModeSection
             }
             #if os(iOS)
             .formStyle(.grouped)
             #endif
             .navigationTitle("Rig")
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             #endif
             .onAppear {
                 if selectedSerialPort.isEmpty, let first = store.remoteSerialPorts.first {
@@ -48,6 +49,8 @@ public struct RigLinksTabView: View {
             }
         }
     }
+
+    // MARK: - Connection Mode
 
     private var modeSection: some View {
         Section {
@@ -62,15 +65,83 @@ public struct RigLinksTabView: View {
             .pickerStyle(.segmented)
             .frame(minHeight: 44)
         } header: {
-            Text("Mode")
+            Text("How to Connect")
         } footer: {
-            Text("iOS restricts direct non-MFi USB-UART adapters (CP2102/CH340); connect over Wi-Fi Hub, Direct ESP WebSocket, or a Remote FastAPI host.")
+            Text(RigSettingsCopy.modeExplanation(for: store.connectionMode))
         }
     }
 
-    private var standaloneHubSection: some View {
+    // MARK: - Board's Wi-Fi (Primary)
+
+    private var boardWifiSection: some View {
         Section {
-            Toggle("Phone Wi-Fi / Hotspot Hub", isOn: Binding(
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(RigSettingsCopy.boardWifiSteps, id: \.self) { step in
+                    Text(step)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+
+            Button {
+                if store.directEspConnected {
+                    store.disconnectDirectEspWs()
+                } else {
+                    store.connectDirectEspWs()
+                }
+            } label: {
+                HStack {
+                    Label(
+                        store.directEspConnected ? "Disconnect from Board" : "Connect to Board",
+                        systemImage: store.directEspConnected ? "wifi.slash" : "wifi"
+                    )
+                    Spacer()
+                    Circle()
+                        .fill(store.directEspConnected ? Color.green : Color.secondary.opacity(0.4))
+                        .frame(width: 8, height: 8)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(store.directEspConnected ? .red : .accentColor)
+
+            DisclosureGroup(RigSettingsCopy.advancedBoardTitle, isExpanded: $showAdvancedBoardAddress) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(RigSettingsCopy.advancedBoardExplanation)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 8) {
+                        TextField(RigSettingsCopy.defaultBoardWifiUrl, text: $store.directEspUrl)
+                            #if os(iOS)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            #endif
+                            .autocorrectionDisabled()
+                            .font(.callout.monospaced())
+                            .textFieldStyle(.roundedBorder)
+
+                        Button("Reset") {
+                            store.directEspUrl = RigSettingsCopy.defaultBoardWifiUrl
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 36)
+                        .disabled(store.directEspUrl == RigSettingsCopy.defaultBoardWifiUrl)
+                    }
+                }
+                .padding(.top, 4)
+            }
+        } header: {
+            Text(RigSettingsCopy.boardWifiTitle)
+        }
+    }
+
+    // MARK: - Home Wi-Fi or Personal Hotspot
+
+    private var homeWifiHotspotSection: some View {
+        Section {
+            Toggle("Listen on Wi-Fi / Hotspot", isOn: Binding(
                 get: { store.hubStatus.running },
                 set: { enable in
                     if enable {
@@ -84,11 +155,15 @@ public struct RigLinksTabView: View {
 
             if store.hubStatus.running {
                 if store.hubStatus.localUrls.isEmpty {
-                    Text("Listening on port \(store.hubStatus.port) (connect Wi-Fi or Personal Hotspot to view IP)")
+                    Text("Listening on port \(store.hubStatus.port). Join Wi-Fi or turn on Personal Hotspot to see your address.")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 } else {
+                    Text(RigSettingsCopy.wifiReceiverAddressHelp)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
                     ForEach(store.hubStatus.localUrls, id: \.self) { url in
                         Button {
                             copyToClipboard(url)
@@ -113,7 +188,7 @@ public struct RigLinksTabView: View {
                     }
                 }
 
-                LabeledContent("Connected Devices") {
+                LabeledContent("Connected Boards") {
                     Text("\(store.hubStatus.connectedDeviceCount)")
                         .monospacedDigit()
                 }
@@ -125,37 +200,15 @@ public struct RigLinksTabView: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Standalone Wi-Fi Hub")
+            Text(RigSettingsCopy.wifiReceiverTitle)
+        } footer: {
+            Text(RigSettingsCopy.wifiReceiverSubtitle)
         }
     }
 
-    private var directEspSection: some View {
-        Section {
-            TextField("ws://192.168.4.1/ws/device", text: $store.directEspUrl)
-                #if os(iOS)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                #endif
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
+    // MARK: - Via Computer
 
-            Button {
-                if store.directEspConnected {
-                    store.disconnectDirectEspWs()
-                } else {
-                    store.connectDirectEspWs()
-                }
-            } label: {
-                Text(store.directEspConnected ? "Disconnect Direct ESP" : "Connect Direct ESP")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .tint(store.directEspConnected ? .red : .accentColor)
-        } header: {
-            Text("Direct ESP WebSocket")
-        }
-    }
-
-    private var remoteBackendSection: some View {
+    private var computerConnectionSection: some View {
         Section {
             TextField("http://192.168.1.100:8000", text: $store.remoteUrl)
                 #if os(iOS)
@@ -173,7 +226,7 @@ public struct RigLinksTabView: View {
                 }
             } label: {
                 HStack {
-                    Text(store.remoteConnected ? "Disconnect Backend" : "Connect Backend")
+                    Text(store.remoteConnected ? "Disconnect Computer" : "Connect to Computer")
                     Spacer()
                     Circle()
                         .fill(store.remoteConnected ? Color.green : Color.secondary)
@@ -188,16 +241,18 @@ public struct RigLinksTabView: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Remote FastAPI Server")
+            Text(RigSettingsCopy.computerConnectionTitle)
+        } footer: {
+            Text(RigSettingsCopy.computerConnectionExplanation)
         }
     }
 
-    private var remoteSerialSection: some View {
+    private var computerUsbSection: some View {
         Section {
             HStack {
-                Picker("Serial Port", selection: $selectedSerialPort) {
+                Picker("USB Port", selection: $selectedSerialPort) {
                     if store.remoteSerialPorts.isEmpty {
-                        Text("No ports found").tag("")
+                        Text("No USB devices found").tag("")
                     } else {
                         ForEach(store.remoteSerialPorts) { port in
                             Text("\(port.device) (\(port.description))").tag(port.device)
@@ -213,11 +268,11 @@ public struct RigLinksTabView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Refresh serial ports")
+                .accessibilityLabel("Refresh USB ports")
             }
 
             HStack(spacing: 12) {
-                Button("Connect Port") {
+                Button("Connect USB") {
                     guard !selectedSerialPort.isEmpty else { return }
                     Task { await store.connectRemoteSerial(port: selectedSerialPort) }
                 }
@@ -231,20 +286,32 @@ public struct RigLinksTabView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
         } header: {
-            Text("Remote USB Serial")
+            Text(RigSettingsCopy.computerUsbTitle)
+        } footer: {
+            Text(RigSettingsCopy.computerUsbExplanation)
         }
     }
 
+    // MARK: - Scale Calibration
+
     private var calibrationSection: some View {
         Section {
+            Text(RigSettingsCopy.calibrationStep1)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             Button {
                 Task { await store.tareDevice() }
             } label: {
-                Label("Step 1: Tare Zero Load", systemImage: "scalemass")
+                Label("Step 1: Zero Scale", systemImage: "scalemass")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(minHeight: 44)
             }
-            .disabled(!isBackendConnected)
+            .disabled(!isRigConnected)
+
+            Text(RigSettingsCopy.calibrationStep2)
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             HStack(spacing: 10) {
                 TextField("Known weight (g)", text: $knownWeightInput)
@@ -260,30 +327,30 @@ public struct RigLinksTabView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: 44)
-                .disabled(!isBackendConnected || (Double(knownWeightInput) ?? 0) <= 0)
+                .disabled(!isRigConnected || (Double(knownWeightInput) ?? 0) <= 0)
             }
 
             if let device = primaryDevice,
                let offset = device.offset,
                let scale = device.scaleFactor {
-                LabeledContent("Active Factor") {
-                    Text("offset \(offset) · scale \(String(format: "%.3f", scale))")
+                LabeledContent("Current Calibration") {
+                    Text("zero \(offset) · factor \(String(format: "%.3f", scale))")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }
         } header: {
-            Text("Load-Cell Calibration")
-        } footer: {
-            Text("Firmware caps calibration bursts at 200 samples; default uses 20 samples.")
+            Text(RigSettingsCopy.calibrationTitle)
         }
     }
+
+    // MARK: - Saved Scales
 
     private var calibrationProfilesSection: some View {
         Section {
             HStack(spacing: 10) {
-                TextField("Profile name", text: $profileNameInput)
+                TextField("Scale name", text: $profileNameInput)
                 Button("Save") {
                     let trimmed = profileNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }
@@ -304,7 +371,7 @@ public struct RigLinksTabView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(profile.name)
                                 .foregroundStyle(.primary)
-                            Text("offset \(profile.offset) · scale \(String(format: "%.3f", profile.scaleFactor))")
+                            Text("zero \(profile.offset) · factor \(String(format: "%.3f", profile.scaleFactor))")
                                 .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -321,13 +388,17 @@ public struct RigLinksTabView: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text("Calibration Profiles")
+            Text("Saved Scales")
+        } footer: {
+            Text(RigSettingsCopy.profilesExplanation)
         }
     }
 
-    private var simulatorSection: some View {
+    // MARK: - Practice Mode
+
+    private var practiceModeSection: some View {
         Section {
-            Picker("Profile", selection: Binding(
+            Picker("Test Pattern", selection: Binding(
                 get: { store.simulatorStatus.profile },
                 set: { newProfile in
                     if store.simulatorStatus.running {
@@ -351,7 +422,7 @@ public struct RigLinksTabView: View {
             if store.simulatorStatus.profile == .manualThrottle {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("RC Throttle")
+                        Text("Throttle")
                         Spacer()
                         Text("\(Int((store.simulatorStatus.targetThrottle * 100).rounded()))%")
                             .monospacedDigit()
@@ -380,14 +451,16 @@ public struct RigLinksTabView: View {
                 }
             } label: {
                 Label(
-                    store.simulatorStatus.running ? "Stop 50 Hz Simulator" : "Start 50 Hz Simulator",
+                    store.simulatorStatus.running ? "Stop Practice Run" : "Start Practice Run",
                     systemImage: store.simulatorStatus.running ? "stop.fill" : "play.fill"
                 )
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .tint(store.simulatorStatus.running ? .red : .accentColor)
         } header: {
-            Text("Bench Simulator")
+            Text(RigSettingsCopy.practiceModeTitle)
+        } footer: {
+            Text(RigSettingsCopy.practiceModeExplanation)
         }
     }
 
@@ -395,7 +468,7 @@ public struct RigLinksTabView: View {
         store.devices.first(where: { $0.connected }) ?? store.devices.first
     }
 
-    private var isBackendConnected: Bool {
+    private var isRigConnected: Bool {
         if store.connectionMode == .remoteBackend {
             return store.remoteConnected
         }
