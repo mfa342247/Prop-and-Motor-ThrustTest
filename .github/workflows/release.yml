@@ -138,7 +138,7 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleRelease --no-daemon
           VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.1.0"; fi
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.1"; fi
           mkdir -p release
           cp app/build/outputs/apk/release/app-release.apk "release/Thrust-Bench-${VERSION}-android.apk"
 
@@ -172,7 +172,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
           VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.0"; fi
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.2.1"; fi
           mkdir -p ios/release/Payload
           cp -R ios/build/DerivedData/Build/Products/Release-iphoneos/ThrustBench.app ios/release/Payload/ThrustBench.app
           (cd ios/release && zip -qry "Thrust-Bench-${VERSION}-ios-unsigned.ipa" Payload)

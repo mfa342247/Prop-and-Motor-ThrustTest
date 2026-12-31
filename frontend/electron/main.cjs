@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 
 if (process.platform === 'linux' && process.env.APPIMAGE) {
@@ -13,6 +14,7 @@ let mainWindow = null;
 let backendProc = null;
 let pendingOpenPath = null;
 let activeBackendUrl = 'http://127.0.0.1:8000';
+let activeBackendPort = 8000;
 let menuState = {
   isRecording: false,
   hasDocument: false,
@@ -64,13 +66,13 @@ function findFreePort(preferredPort = 8000) {
       const fallback = net.createServer();
       fallback.unref();
       fallback.once('error', reject);
-      fallback.listen(0, '127.0.0.1', () => {
+      fallback.listen(0, '0.0.0.0', () => {
         const addr = fallback.address();
         const port = typeof addr === 'object' && addr ? addr.port : preferredPort;
         fallback.close(() => resolve(port));
       });
     });
-    srv.listen(preferredPort, '127.0.0.1', () => {
+    srv.listen(preferredPort, '0.0.0.0', () => {
       const addr = srv.address();
       const port = typeof addr === 'object' && addr ? addr.port : preferredPort;
       srv.close(() => resolve(port));
@@ -97,11 +99,13 @@ function resolveBackendPython(backendDir) {
 
 async function ensureBackendRunning() {
   if (await checkBackendHealth(8000)) {
+    activeBackendPort = 8000;
     activeBackendUrl = 'http://127.0.0.1:8000';
     return;
   }
 
   const chosenPort = await findFreePort(8000);
+  activeBackendPort = chosenPort;
   activeBackendUrl = `http://127.0.0.1:${chosenPort}`;
 
   const userDataDir = app.getPath('userData');
@@ -112,7 +116,7 @@ async function ensureBackendRunning() {
 
   const spawnEnv = {
     ...process.env,
-    THRUST_HOST: '127.0.0.1',
+    THRUST_HOST: '0.0.0.0',
     THRUST_PORT: String(chosenPort),
     ...(app.isPackaged ? { THRUST_DB_PATH: userDataDb } : {}),
   };
@@ -146,7 +150,7 @@ async function ensureBackendRunning() {
         '--app-dir',
         backendDir,
         '--host',
-        '127.0.0.1',
+        '0.0.0.0',
         '--port',
         String(chosenPort),
       ],
@@ -418,6 +422,23 @@ ipcMain.handle('dialog:save-export', async (_event, payload) => {
 ipcMain.on('menu:sync-state', (_event, nextState) => {
   menuState = { ...menuState, ...nextState };
   buildAppMenu();
+});
+
+ipcMain.handle('backend:lan-info', () => {
+  const interfaces = os.networkInterfaces();
+  const lanUrls = [];
+  for (const entries of Object.values(interfaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.family === 'IPv4' && !info.internal) {
+        lanUrls.push(`http://${info.address}:${activeBackendPort}`);
+      }
+    }
+  }
+  return {
+    port: activeBackendPort,
+    lanUrls: Array.from(new Set(lanUrls)),
+  };
 });
 
 app.on('open-file', (event, filePath) => {

@@ -5,6 +5,7 @@ export interface DesktopBridge {
   isDesktop: boolean;
   platform: string;
   backendUrl?: string;
+  getLanInfo?: () => Promise<{ port: number; lanUrls: string[] }>;
   openGraphDialog: () => Promise<{ fileName: string; content: string } | null>;
   saveExportDialog: (payload: {
     defaultName: string;

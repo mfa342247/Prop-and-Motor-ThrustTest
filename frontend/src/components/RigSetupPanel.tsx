@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Play, Square, Usb, Wifi, X } from 'lucide-react';
+import { Check, Copy, Play, Square, Usb, Wifi, X } from 'lucide-react';
+import { getDesktopBridge } from '../utils/exportIo';
 import type {
   CalibrationProfile,
   DeviceState,
@@ -56,9 +57,15 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
   const [simProfile, setSimProfile] = useState<'step_sweep' | 'ramp_hold' | 'manual_throttle'>('step_sweep');
   const [simPeakG, setSimPeakG] = useState('1400');
   const [busy, setBusy] = useState(false);
+  const [lanInfo, setLanInfo] = useState<{ port: number; lanUrls: string[] } | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !backendConnected) return;
+    getDesktopBridge()
+      ?.getLanInfo?.()
+      .then((info) => setLanInfo(info))
+      .catch(() => {});
     onRefreshPorts()
       .then((list) => {
         setPorts(list);
@@ -359,6 +366,46 @@ export const RigSetupPanel: React.FC<RigSetupPanelProps> = ({
                     </span>
                   </div>
                 ) : null}
+              </div>
+
+              <div className="sheet-section">
+                <div className="sheet-row">
+                  <span className="sheet-section-title">Mobile app & Wi-Fi server</span>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Port {lanInfo?.port ?? 8000}
+                  </span>
+                </div>
+                <div className="sidebar-row-sub">
+                  Enter one of these addresses in the iPhone or Android app under Rig &amp; Links → Remote FastAPI
+                  while on the same Wi-Fi network.
+                </div>
+                {lanInfo && lanInfo.lanUrls.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                    {lanInfo.lanUrls.map((url) => (
+                      <div key={url} className="sheet-row">
+                        <span className="mono" style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+                          {url}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(url).catch(() => {});
+                            setCopiedUrl(url);
+                            setTimeout(() => setCopiedUrl((prev) => (prev === url ? null : prev)), 1800);
+                          }}
+                        >
+                          {copiedUrl === url ? <Check size={13} strokeWidth={1.5} /> : <Copy size={13} strokeWidth={1.5} />}
+                          <span>{copiedUrl === url ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8000'}
+                  </div>
+                )}
               </div>
             </>
           )}

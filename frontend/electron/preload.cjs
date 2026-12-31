@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('thrustDesktop', {
   isDesktop: true,
   platform: process.platform,
   backendUrl,
+  getLanInfo: () => ipcRenderer.invoke('backend:lan-info'),
   openGraphDialog: () => ipcRenderer.invoke('dialog:open-graph'),
   saveExportDialog: (payload) => ipcRenderer.invoke('dialog:save-export', payload),
   onMenuCommand: (handler) => {
