@@ -38,3 +38,12 @@ frontend/release/
 backend/build/
 backend/dist/
 *.spec
+
+# Android build artifacts and local SDK config
+android/.gradle/
+android/local.properties
+android/**/build/
+android/app/release/
+
+# Impeccable local mocks
+.impeccable/mocks/

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Silicon Labs CP210x (NodeMCU v2) -->
+    <usb-device vendor-id="4292" />
+    <!-- QinHeng Electronics CH340 / CH341 (Wemos D1 Mini / NodeMCU v3) -->
+    <usb-device vendor-id="6790" />
+    <!-- FTDI FT232R -->
+    <usb-device vendor-id="1027" />
+    <!-- Espressif USB JTAG / Serial -->
+    <usb-device vendor-id="12346" />
+</resources>

@@ -6,9 +6,10 @@ Hardware, firmware, and backend system for measuring propeller and brushless mot
 
 Pre-built standalone installers (bundling the FastAPI backend—no Python or Node setup required) are published on the [Latest GitHub Release](https://github.com/mfa342247/Prop-and-Motor-ThrustTest/releases/latest):
 
-- **Windows:** Download `Thrust-Bench-Setup-1.0.1.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
-- **macOS (Apple Silicon):** Download `Thrust-Bench-1.0.1-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(If your browser adds macOS quarantine on an un-notarized build, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.)*
-- **Linux:** Download `Thrust-Bench-1.0.1-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.0.1-amd64.deb` (`sudo apt install ./Thrust-Bench-1.0.1-amd64.deb`).
+- **Windows:** Download `Thrust-Bench-Setup-1.1.0.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
+- **macOS (Apple Silicon):** Download `Thrust-Bench-1.1.0-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(If your browser adds macOS quarantine on an un-notarized build, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.)*
+- **Linux:** Download `Thrust-Bench-1.1.0-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.1.0-amd64.deb` (`sudo apt install ./Thrust-Bench-1.1.0-amd64.deb`).
+- **Android:** Download `Thrust-Bench-1.1.0-android.apk` and install on Android 8.0+ (API 26+) phones or tablets.
 
 For complete wire-level schemas, WebSocket events, physics formulas, and REST API request/response payloads, see [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
@@ -322,3 +323,24 @@ npm run dev:web
   - `.thrust.json` (`thrust-bench.run.v1` lossless run + sample archive)
   - `.eng` (RASP / OpenRocket / RockSim propulsion thrust curve)
 - **Visual figure export**: `.svg` (vector) and `.png` (2400×1440 HiDPI)
+
+## Android Mobile App (`android/`)
+
+Native Kotlin + Jetpack Compose Material 3 app (Android 8.0+ / API 26+) with full feature parity to the desktop workstation:
+
+- **Standalone & Remote Connection Modes**:
+  - **USB-OTG Serial**: Direct `115200` baud 8N1 JSONL connection to ESP8266 (`CP210x`, `CH340/CH341`, `FTDI`, `Espressif`) with `dtr = false` / `rts = false` so NodeMCU/Wemos boards do not reset into bootloader mode.
+  - **Standalone Phone Wi-Fi Hub**: Embedded RFC 6455 WebSocket + HTTP server (`0.0.0.0:8000` exposing `WS /ws/device`, `POST /api/v1/ingest`, `GET /api/v1/health`) displaying live phone LAN/Hotspot IPv4 addresses so `firmware/src/main.cpp` connects with zero PC required, plus optional Direct ESP WebSocket client.
+  - **Remote FastAPI Backend**: Connects over Wi-Fi to a PC/Raspberry Pi FastAPI server (`http://<host>:8000` + `ws://<host>:8000/ws/live`).
+  - **On-Device Bench Simulator**: 50 Hz `step_sweep`, `ramp_hold`, and `manual_throttle` (0–100% live slider).
+- **Local SQLite & Graph Comparison**: Records runs locally (WAL mode), compares any saved run, remote run, or imported file as a dashed overlay with live vernier scrub cursor `Δ` and `Δ Peak` / `Δ Mean` / `Δ Impulse` metrics.
+- **Units & Export/Share**: Full parity for `s`/`ms` and `N`/`kgf`/`gf`/`lbf`/`ozf`/`mN` (`G0 = 9.80665`), plus Share (`FileProvider`) and Save (`SAF`) for `.csv`, `.thrust.json`, `.eng`, `.svg`, and `2400×1440` `.png`.
+
+### Build & Test Android
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon
+# Release APK (uses debug signing fallback unless THRUST_KEYSTORE_* env vars are set)
+./gradlew assembleRelease --no-daemon
+```

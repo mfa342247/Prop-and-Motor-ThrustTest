@@ -1,4 +1,4 @@
-name: Release Desktop Installers
+name: Release Desktop & Mobile Installers
 
 on:
   push:
@@ -90,9 +90,58 @@ jobs:
             frontend/release/*.deb
           if-no-files-found: error
 
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 37 platform and build-tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Run Android unit tests and build release APK
+        working-directory: android
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.1.0"; fi
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk "release/Thrust-Bench-${VERSION}-android.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-android
+          path: android/release/*.apk
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: build-installers
+    needs: [build-installers, build-android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -108,10 +157,11 @@ jobs:
           files: release-assets/*
           generate_release_notes: true
           body: |
-            ## Thrust Bench Desktop Installers
+            ## Thrust Bench Desktop & Mobile Installers
 
             Download the setup file for your operating system below (no Python or Node installation required):
 
             - **Windows (`Thrust-Bench-Setup-*.exe`)**: Run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
             - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**. If macOS flags an un-notarized browser download on first open, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.
             - **Linux (`Thrust-Bench-*.AppImage` / `.deb`)**: Run the portable AppImage (`chmod +x Thrust-Bench-*.AppImage && ./Thrust-Bench-*.AppImage`) or install the `.deb` package (`sudo apt install ./Thrust-Bench-*.deb`).
+            - **Android (`Thrust-Bench-*-android.apk`)**: Install on Android 8.0+ (API 26+) phones and tablets for standalone USB-OTG, Phone Wi-Fi Hub, or Remote FastAPI bench operation.
