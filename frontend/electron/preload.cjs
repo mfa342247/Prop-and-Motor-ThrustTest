@@ -1,8 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const urlArg = process.argv.find((arg) => arg.startsWith('--thrust-backend-url='));
+const backendUrl = urlArg ? urlArg.slice('--thrust-backend-url='.length) : 'http://127.0.0.1:8000';
+
 contextBridge.exposeInMainWorld('thrustDesktop', {
   isDesktop: true,
   platform: process.platform,
+  backendUrl,
   openGraphDialog: () => ipcRenderer.invoke('dialog:open-graph'),
   saveExportDialog: (payload) => ipcRenderer.invoke('dialog:save-export', payload),
   onMenuCommand: (handler) => {

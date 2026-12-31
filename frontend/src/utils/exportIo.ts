@@ -4,6 +4,7 @@ import { buildChartSvg, exportCsv, exportRaspEng, exportThrustJson } from '../co
 export interface DesktopBridge {
   isDesktop: boolean;
   platform: string;
+  backendUrl?: string;
   openGraphDialog: () => Promise<{ fileName: string; content: string } | null>;
   saveExportDialog: (payload: {
     defaultName: string;

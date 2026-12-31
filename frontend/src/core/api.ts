@@ -27,6 +27,12 @@ export interface SimulatorStartPayload {
 }
 
 export function resolveBackendBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const desktopUrl = (window as { thrustDesktop?: { backendUrl?: string } }).thrustDesktop?.backendUrl;
+    if (desktopUrl && desktopUrl.trim()) {
+      return desktopUrl.replace(/\/+$/, '');
+    }
+  }
   const fromEnv = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_BACKEND_URL;
   if (fromEnv && fromEnv.trim()) {
     return fromEnv.replace(/\/+$/, '');

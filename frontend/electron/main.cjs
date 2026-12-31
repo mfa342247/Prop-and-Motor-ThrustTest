@@ -2,11 +2,17 @@ const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const path = require('path');
+
+if (process.platform === 'linux' && process.env.APPIMAGE) {
+  app.commandLine.appendSwitch('no-sandbox');
+}
 
 let mainWindow = null;
 let backendProc = null;
 let pendingOpenPath = null;
+let activeBackendUrl = 'http://127.0.0.1:8000';
 let menuState = {
   isRecording: false,
   hasDocument: false,
@@ -14,16 +20,60 @@ let menuState = {
   thrustUnit: 'n',
 };
 
-function checkBackendHealth() {
+function checkBackendHealth(port = 8000) {
   return new Promise((resolve) => {
-    const req = http.get('http://127.0.0.1:8000/api/v1/health', (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
+    const req = http.get(`http://127.0.0.1:${port}/api/v1/health`, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve(false);
+        return;
+      }
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        raw += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(raw);
+          resolve(
+            Boolean(
+              parsed &&
+                parsed.status === 'ok' &&
+                typeof parsed.connected_devices === 'number',
+            ),
+          );
+        } catch {
+          resolve(false);
+        }
+      });
     });
     req.on('error', () => resolve(false));
     req.setTimeout(800, () => {
       req.destroy();
       resolve(false);
+    });
+  });
+}
+
+function findFreePort(preferredPort = 8000) {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once('error', () => {
+      const fallback = net.createServer();
+      fallback.unref();
+      fallback.once('error', reject);
+      fallback.listen(0, '127.0.0.1', () => {
+        const addr = fallback.address();
+        const port = typeof addr === 'object' && addr ? addr.port : preferredPort;
+        fallback.close(() => resolve(port));
+      });
+    });
+    srv.listen(preferredPort, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : preferredPort;
+      srv.close(() => resolve(port));
     });
   });
 }
@@ -46,9 +96,16 @@ function resolveBackendPython(backendDir) {
 }
 
 async function ensureBackendRunning() {
-  if (await checkBackendHealth()) return;
+  if (await checkBackendHealth(8000)) {
+    activeBackendUrl = 'http://127.0.0.1:8000';
+    return;
+  }
 
-  const userDataDb = path.join(app.getPath('userData'), 'data', 'thrust_test.db');
+  const chosenPort = await findFreePort(8000);
+  activeBackendUrl = `http://127.0.0.1:${chosenPort}`;
+
+  const userDataDir = app.getPath('userData');
+  const userDataDb = path.join(userDataDir, 'data', 'thrust_test.db');
   if (app.isPackaged) {
     fs.mkdirSync(path.dirname(userDataDb), { recursive: true });
   }
@@ -56,7 +113,7 @@ async function ensureBackendRunning() {
   const spawnEnv = {
     ...process.env,
     THRUST_HOST: '127.0.0.1',
-    THRUST_PORT: '8000',
+    THRUST_PORT: String(chosenPort),
     ...(app.isPackaged ? { THRUST_DB_PATH: userDataDb } : {}),
   };
 
@@ -70,6 +127,7 @@ async function ensureBackendRunning() {
       }
     }
     backendProc = spawn(bundledBin, [], {
+      cwd: app.isPackaged ? userDataDir : path.dirname(bundledBin),
       env: spawnEnv,
       stdio: 'ignore',
       windowsHide: true,
@@ -81,7 +139,17 @@ async function ensureBackendRunning() {
     const pythonBin = resolveBackendPython(backendDir);
     backendProc = spawn(
       pythonBin,
-      ['-m', 'uvicorn', 'app.main:app', '--app-dir', backendDir, '--host', '127.0.0.1', '--port', '8000'],
+      [
+        '-m',
+        'uvicorn',
+        'app.main:app',
+        '--app-dir',
+        backendDir,
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(chosenPort),
+      ],
       {
         cwd: path.dirname(backendDir),
         env: spawnEnv,
@@ -96,8 +164,8 @@ async function ensureBackendRunning() {
   });
 
   // Wait briefly for backend readiness
-  for (let i = 0; i < 35; i++) {
-    if (await checkBackendHealth()) break;
+  for (let i = 0; i < 40; i++) {
+    if (await checkBackendHealth(chosenPort)) break;
     await new Promise((r) => setTimeout(r, 200));
   }
 }
@@ -294,6 +362,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: [`--thrust-backend-url=${activeBackendUrl}`],
     },
   });
 

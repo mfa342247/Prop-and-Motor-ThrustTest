@@ -33,13 +33,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install backend dependencies, test, and compile standalone binary
+      - name: Install backend dependencies, test, compile, and smoke-test binary
         shell: bash
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements-build.txt
           pytest backend/tests -v
           python backend/build_backend.py
+          python backend/smoke_test_binary.py
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -51,7 +52,6 @@ jobs:
       - name: Install frontend dependencies, test, and package installer
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           cd frontend
@@ -59,6 +59,24 @@ jobs:
           npm test
           npm run build
           npx electron-builder ${{ matrix.platform_flag }} --publish never
+
+      - name: Verify macOS app signature and clean DMG contents
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          codesign --verify --deep --strict --verbose=2 "frontend/release/mac-arm64/Thrust Bench.app"
+          DMG_PATH=$(ls frontend/release/Thrust-Bench-*-arm64.dmg | head -n 1)
+          MOUNT_OUT=$(hdiutil attach -readonly -noverify -noautoopen "$DMG_PATH")
+          DEV=$(echo "$MOUNT_OUT" | awk '/^\/dev\// {print $1; exit}')
+          VOL=$(echo "$MOUNT_OUT" | grep -o '/Volumes/.*' | head -n 1)
+          ls -la "$VOL"
+          if [ -e "$VOL/.background.tiff" ] || [ -e "$VOL/.VolumeIcon.icns" ]; then
+            hdiutil detach -quiet "$DEV"
+            echo "Unexpected hidden DMG artifacts found"
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$VOL/Thrust Bench.app"
+          hdiutil detach -quiet "$DEV"
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
@@ -95,5 +113,5 @@ jobs:
             Download the setup file for your operating system below (no Python or Node installation required):
 
             - **Windows (`Thrust-Bench-Setup-*.exe`)**: Run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
-            - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**.
+            - **macOS (`Thrust-Bench-*-arm64.dmg`)**: Open the `.dmg` and drag **Thrust Bench.app** into **Applications**. If macOS flags an un-notarized browser download on first open, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.
             - **Linux (`Thrust-Bench-*.AppImage` / `.deb`)**: Run the portable AppImage (`chmod +x Thrust-Bench-*.AppImage && ./Thrust-Bench-*.AppImage`) or install the `.deb` package (`sudo apt install ./Thrust-Bench-*.deb`).

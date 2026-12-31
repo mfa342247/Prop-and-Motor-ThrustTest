@@ -6,9 +6,9 @@ Hardware, firmware, and backend system for measuring propeller and brushless mot
 
 Pre-built standalone installers (bundling the FastAPI backend—no Python or Node setup required) are published on the [Latest GitHub Release](https://github.com/mfa342247/Prop-and-Motor-ThrustTest/releases/latest):
 
-- **Windows:** Download `Thrust-Bench-Setup-1.0.0.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
-- **macOS (Apple Silicon):** Download `Thrust-Bench-1.0.0-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(First launch on unsigned builds: Right-click → **Open**, or run `xattr -cr "/Applications/Thrust Bench.app"`.)*
-- **Linux:** Download `Thrust-Bench-1.0.0-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.0.0-amd64.deb` (`sudo apt install ./Thrust-Bench-1.0.0-amd64.deb`).
+- **Windows:** Download `Thrust-Bench-Setup-1.0.1.exe` and run the setup wizard to install into `C:\Program Files\Thrust Bench` with Start Menu and Desktop shortcuts.
+- **macOS (Apple Silicon):** Download `Thrust-Bench-1.0.1-arm64.dmg`, open it, and drag **Thrust Bench.app** into **Applications**. *(If your browser adds macOS quarantine on an un-notarized build, run `xattr -cr "/Applications/Thrust Bench.app"` once in Terminal.)*
+- **Linux:** Download `Thrust-Bench-1.0.1-x86_64.AppImage` (`chmod +x` and run) or `Thrust-Bench-1.0.1-amd64.deb` (`sudo apt install ./Thrust-Bench-1.0.1-amd64.deb`).
 
 For complete wire-level schemas, WebSocket events, physics formulas, and REST API request/response payloads, see [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
